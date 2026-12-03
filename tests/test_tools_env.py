@@ -124,7 +124,7 @@ def test_shells_and_server_env_left_alone(tmp_path):
     # only the optmux-* helpers go on PATH, shadowing nothing
     bin_dir = tmp_path / "bin"
     assert os.environ["PATH"].split(os.pathsep)[0] == str(bin_dir)
-    assert all(p.name.startswith("optmux-") for p in bin_dir.iterdir())
+    assert all(p.name.startswith(("optmux-", "optmux_")) for p in bin_dir.iterdir())
 
 
 # --- git_config --------------------------------------------------------------

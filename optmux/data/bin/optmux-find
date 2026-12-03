@@ -15,9 +15,11 @@ One picker with five sources, like ctrl-p in vim but remembering where you were:
 the typed text along (try the omni search as grep, then as tags). Each source keeps its own record: opening
 afresh resumes the last source with its own last query and the cursor on the entry it was on, `C-u` clears the
 query, and `M-p` (then older ones; `M-n` goes forward) recalls that source's earlier queries (fzf's own history,
-which also records queries you left with Esc or a switch). Enter opens the pick in an editor split next to the
+which also records queries you left with Esc or a switch). A query left more than 5 minutes ago
+(OPTMUX_FIND_RESUME_MINUTES) is no longer opened on. `C-r` opens the history of queries typed in the last weeks
+(all sources, most recent first) as a popup over Find's prompt (see optmux_recall); Enter brings one back. Enter opens the pick in an editor split next to the
 coding tool, at the matching line. The source is a tmux option on the server (`@optmux-find-mode`); the rest is in
-$OPTMUX_DIR/find/ (per project): SOURCE.{last,history}, and recent.json, what you opened, which pulls
+$OPTMUX_DIR/find/ (per project): SOURCE.{last,history}, queries.json (C-r's list), and recent.json, what you opened, which pulls
 those files and tags up the lists (to the top with no query; in omni, up to 20 places).
 
 Internal: `optmux-find --list MODE QUERY` prints the candidates (what fzf reloads for grep).
@@ -39,6 +41,10 @@ import sys
 import threading
 import time
 from pathlib import Path
+
+sys.dont_write_bytecode = True  # (no __pycache__ among the scripts)
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import optmux_recall as recall  # noqa: E402
 
 MODES = ["omni", "files", "grep", "tags", "lsp"]
 MODE_KEYS = {"omni": "ctrl-o", "files": "ctrl-f", "grep": "ctrl-g", "tags": "ctrl-t", "lsp": "ctrl-l"}
@@ -1065,7 +1071,7 @@ def remember_query(path, query):
 def header(mode):
     tabs = "  ".join(f"[{m} {MODE_KEYS[m].replace('ctrl-', 'C-')}]" if m == mode else f"{m} {MODE_KEYS[m].replace('ctrl-', 'C-')}"
                      for m in MODES)
-    return f"{tabs}  C-M-f: next\nC-u: clear;  M-p/M-n: history;  C-/: preview;  Enter: open"  # two lines: the list may be narrow
+    return f"{tabs}  C-M-f: next\nC-u: clear;  C-r/M-p/M-n: history;  C-/: preview;  Enter: open"  # two lines: the list may be narrow
 
 
 def parse_output(stdout):
@@ -1091,6 +1097,71 @@ def load_state(mode):
 
 def save_state(mode, query, entry):
     (state_dir() / f"{mode}.last").write_text(json.dumps({"query": query, "entry": entry}))
+
+
+def is_stale(mode):
+    """Whether the source's last query is too old to open on (M-p and C-r still recall it)."""
+    try:
+        left = (state_dir() / f"{mode}.last").stat().st_mtime
+    except OSError:
+        left = 0
+    return recall.is_stale(left, "OPTMUX_FIND_RESUME_MINUTES")
+
+
+# ---- C-r: the query history (see optmux_recall) --------------------------------------------------------
+
+TITLE = " OPTMUX Find "  # as the shortcuts open it (optmux-defaults.yaml): display-popup -b rounded -T ...
+
+
+def query_log_path():
+    """One list for all sources: where the rest of Find's state is."""
+    return str(state_dir() / "queries.json")
+
+
+def self_argv(*args):
+    return [sys.executable, os.path.abspath(__file__), *args]
+
+
+def lookalike_argv(look, mode, query, pos, waiting=False):
+    """The picker's fzf as it is right now, to show and not to use: how it looks (`look`), the query typed and the
+    cursor. A live source's list is already the answer to the query, and a list still `waiting` has its search off:
+    fzf does not filter either."""
+    return [*look, *(["--disabled"] if mode in LIVE or waiting else []), f"--query={query}",
+            *([f"--bind=load:pos({pos})+unbind(load)"] if pos else [])]
+
+
+def lookalike_items(d, mode, query):
+    """What the picker lists now: the rows it started with when they still are (a source fzf filters itself, or the
+    same query), else the live source's answer to the query, made again."""
+    config = recall.config(d)
+    if mode not in LIVE or query == config["query"]:
+        return Path(d, "listed").read_text()
+    return "".join(f"{r}\n" for r in candidates(mode, query))
+
+
+def prepare_history(d, query, pos):
+    config = recall.config(d)
+    mode = config["mode"]
+    argv = lookalike_argv(config["look"], mode, query, pos, waiting=waiting_marker().exists())
+    recall.prepare(d, argv, lambda: lookalike_items(d, mode, query), f"{mode} >")
+
+
+def prepare_history_from_fzf(d):
+    """`--prepare-history D`, run by fzf on C-r with its query and cursor position in the environment."""
+    prepare_history(d, os.environ.get("FZF_QUERY", ""), int(os.environ.get("FZF_POS") or 0))
+
+
+def start_history(d, pane, mode, query, logged):
+    """C-r, after fzf has left. (The lookalike was made while fzf was still up; if not, it is made now.)"""
+    if not recall.prepared(d):
+        prepare_history(d, query, 0)
+    return recall.hand_off(d, self_argv("--resume"), query, query_log_path(), keep=dict(pane=pane, mode=mode, logged=logged))
+
+
+def resume(d):
+    """Find again, after the history: the same source, on the query picked (or as it was)."""
+    kept, query, _ = recall.chosen(d)
+    return pick(kept["pane"], kept["mode"], query, kept["logged"])
 
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -1136,30 +1207,43 @@ def parse_args(argv):
     return ([ns.pane] if ns.pane else []), {k: v for k, v in (("mode", ns.mode), ("query", ns.query)) if v is not None}
 
 
-def pick(pane, start_mode=None, start_query=None):
+def pick(pane, start_mode=None, start_query=None, logged=None):
+    with recall.session("optmux-find-") as d:
+        return run_pick(pane, start_mode, start_query, logged, d)
+
+
+def run_pick(pane, start_mode, start_query, logged, d):
     enter_project_root()
     mode = start_mode if start_mode in MODES else tmux_option(MODE_OPTION)
     mode = mode if mode in MODES else MODES[0]
     me = os.path.abspath(sys.argv[0])
     os.environ["OPTMUX_FIND_MARKER"] = str(state_dir() / f"waiting.{os.getpid()}")  # (fzf's --list and --poll inherit it)
     carried = start_query  # what was typed in the source we just switched away from (or handed to us)
+    # `logged`: the last query logged in this search (switching sources, or C-r and back, carries it along: not another use)
     while True:
-        # A fresh start resumes the source's own query and the cursor on the entry it was on. After a switch
+        # A fresh start resumes the source's own query and the cursor on the entry it was on, unless it was left
+        # minutes ago. After a switch
         # the text just typed comes along (the cursor is only restored if it is the same query as the saved one).
         query, entry = load_state(mode)
         if carried is not None:
             query, entry = carried, (entry if carried == query else None)
+        elif is_stale(mode):
+            query, entry = "", None
         history = state_dir() / f"{mode}.history"
         dedupe_history(history)
         compact = mode == "grep" and preview_showing()
-        fzf = ["fzf", "--ansi", "--no-hscroll", "--delimiter=\t",  # (no scrolling the row to show a match: the name stays in view)
-               "--with-nth=3" if compact or mode != "grep" else "--with-nth=3..4", "--no-sort" if mode in LIVE else "--tiebreak=index",
-               "--print-query", f"--query={query}", f"--prompt={mode} > ", f"--header={header(mode)}",
+        look = ["fzf", "--ansi", "--no-hscroll", "--delimiter=\t",  # (no scrolling the row to show a match: the name stays in view)
+                "--with-nth=3" if compact or mode != "grep" else "--with-nth=3..4", "--no-sort" if mode in LIVE else "--tiebreak=index",
+                f"--prompt={mode} > ", f"--header={header(mode)}"]
+        if preview_enabled():  # beside the list, the file at the line; C-/ toggles it
+            look += preview_args(me, mode, compact)
+        fzf = [*look, "--print-query", f"--query={query}",
                f"--history={history}", "--history-size=200",
                "--bind=ctrl-p:up,ctrl-n:down,alt-p:prev-history,alt-n:next-history",  # (history is on M-p/M-n: C-p/C-n keep moving the cursor)
+               recall.binding(d, self_argv("--prepare-history", d)),
                f"--expect={','.join([*MODE_KEYS.values(), CYCLE_KEY, 'ctrl-c', 'esc'])}"]
-        if preview_enabled():  # beside the list, the file at the line; C-/ toggles it
-            fzf += preview_args(me, mode, compact)
+        size = shutil.get_terminal_size()
+        recall.configure(d, pane=pane, title=TITLE, cols=size.columns, rows=size.lines, mode=mode, look=look, query=query)
         if mode in ("lsp", "omni"):  # start the hub (and so the servers) now; they boot while the user types
             reap(subprocess.Popen([sys.executable, lsp_exe(), "status"],
                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
@@ -1183,6 +1267,7 @@ def pick(pane, start_mode=None, start_query=None):
         fzf += [f"--bind=every(0.5):transform([ -e {shlex.quote(str(waiting_marker()))} ] && "
                 f"{shlex.quote(sys.executable)} {shlex.quote(me)} --poll {mode} || true)"]
         stdin = "\n".join(rows) + "\n"
+        Path(d, "listed").write_text(stdin)  # (what C-r's lookalike lists)
         proc = subprocess.run(fzf, input=stdin, stdout=subprocess.PIPE, text=True)
         waiting_marker().unlink(missing_ok=True)
         if proc.returncode not in (0, 1, 130):
@@ -1191,7 +1276,13 @@ def pick(pane, start_mode=None, start_query=None):
         query, key, entry = parse_output(proc.stdout)
         remember_query(history, query)
         save_state(mode, query, entry)
+        if query != logged:
+            recall.log_query(query, query_log_path())  # (what C-r recalls: anything you left a query as)
+            logged = query
         carried = query
+        if recall.pressed(d):  # the history: this popup closes, and it opens
+            set_tmux_option(MODE_OPTION, mode)
+            return start_history(d, pane, mode, query, logged)
         if key == CYCLE_KEY:
             mode = MODES[(MODES.index(mode) + 1) % len(MODES)]
         elif key in MODE_KEYS.values():
@@ -1235,6 +1326,13 @@ if __name__ == "__main__":
         enter_project_root()
         print(poll(os.path.abspath(sys.argv[0]), sys.argv[2]))
         sys.exit(0)
+    if sys.argv[1:2] == ["--prepare-history"]:  # C-r, run by fzf: D
+        CHECK_TAGS = False
+        enter_project_root()
+        prepare_history_from_fzf(sys.argv[2])
+        sys.exit(0)
+    if sys.argv[1:2] == ["--resume"]:  # back from C-r's history: D
+        sys.exit(resume(sys.argv[2]))
     if sys.argv[1:2] == ["--list"]:
         CHECK_TAGS = False  # a reload per keystroke: read the tags, leave building and checking to the picker
         mode, query = sys.argv[2], (sys.argv[3] if len(sys.argv) > 3 else "")

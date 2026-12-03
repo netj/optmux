@@ -664,47 +664,47 @@ def test_the_stoplist_covers_jump_to_bottom_and_new_messages():
 def test_the_query_log_keeps_when_each_query_was_used_for_a_month(tmp_path):
     path = str(tmp_path / "q.json")
     day = 86400
-    pt.log_query("bash", now=100 * day, path=path)
-    pt.log_query("  ", now=100 * day, path=path)  # blank: nothing to recall
-    pt.log_query("old", now=60 * day, path=path)
-    pt.log_query("bash\nx", now=101 * day, path=path)  # (control characters become spaces)
-    pt.log_query("bash", now=102 * day, path=path)
-    log = pt.load_query_log(path)
+    pt.recall.log_query("bash", now=100 * day, path=path)
+    pt.recall.log_query("  ", now=100 * day, path=path)  # blank: nothing to recall
+    pt.recall.log_query("old", now=60 * day, path=path)
+    pt.recall.log_query("bash\nx", now=101 * day, path=path)  # (control characters become spaces)
+    pt.recall.log_query("bash", now=102 * day, path=path)
+    log = pt.recall.load_query_log(path)
     assert log == {"bash": [102 * day, 100 * day], "bash x": [101 * day]}  # (old is past the 28 days)
-    for n in range(pt.QUERY_LOG_USES + 5):
-        pt.log_query("busy", now=102 * day + n, path=path)
-    assert len(pt.load_query_log(path)["busy"]) == pt.QUERY_LOG_USES
+    for n in range(pt.recall.QUERY_LOG_USES + 5):
+        pt.recall.log_query("busy", now=102 * day + n, path=path)
+    assert len(pt.recall.load_query_log(path)["busy"]) == pt.recall.QUERY_LOG_USES
     Path(path).write_text("garbage")
-    assert pt.load_query_log(path) == {}
-    assert pt.load_query_log(str(tmp_path / "missing.json")) == {}
+    assert pt.recall.load_query_log(path) == {}
+    assert pt.recall.load_query_log(str(tmp_path / "missing.json")) == {}
 
 
 def test_the_history_rows_say_when_and_how_often_without_repeating_a_query():
     day = 86400
     log = {"bash": [100 * day, 99 * day, 98 * day], "once": [95 * day]}
-    rows = pt.history_rows(log, now=100 * day + 3 * 3600, extra=["once", "from-before", "from-before", " "])
+    rows = pt.recall.history_rows(log, now=100 * day + 3 * 3600, extra=["once", "from-before", "from-before", " "])
     assert [r.split("\t")[1] for r in rows] == ["bash", "once", "from-before"]  # (newest first; each query once)
     assert "3h" in rows[0] and "×3" in rows[0] and "5d" in rows[1] and "×" not in rows[1]
-    assert pt.ago(0) == "now" and pt.ago(59) == "now" and pt.ago(120) == "2m" and pt.ago(86400 * 15) == "2w"
+    assert pt.recall.ago(0) == "now" and pt.recall.ago(59) == "now" and pt.recall.ago(120) == "2m" and pt.recall.ago(86400 * 15) == "2w"
 
 
 def test_the_history_rows_line_up_with_the_prompt():
     log = {"bash": [100 * 86400] * 120, "x": [1]}
-    rows = pt.history_rows(log, now=100 * 86400 + 5, extra=["old"])
+    rows = pt.recall.history_rows(log, now=100 * 86400 + 5, extra=["old"])
     for row in rows:
         meta, query = row.split("\t", 1)
-        assert len(re.sub(r"\x1b\[[0-9;]*m", "", meta)) == pt.HISTORY_META_WIDTH and query
-    assert len(pt.HISTORY_PROMPT) == pt.HISTORY_META_WIDTH + 3  # (the tab as one column, fzf's 2-column gutter)
+        assert len(re.sub(r"\x1b\[[0-9;]*m", "", meta)) == pt.recall.HISTORY_META_WIDTH and query
+    assert len(pt.recall.HISTORY_PROMPT) == pt.recall.HISTORY_META_WIDTH + 3  # (the tab as one column, fzf's 2-column gutter)
 
 
 def test_the_popup_box_matches_where_tmux_centers_it():
     # measured with a 168x132 client and `-w 100% -h 60%`: rows 25..103
-    assert pt.popup_box(168, 132, 166, 77) == (0, 25, 168, 79)
-    assert pt.popup_box(80, 24, 78, 12) == (0, 4, 80, 14)  # 80x24 client: rows 4..17
+    assert pt.recall.popup_box(168, 132, 166, 77) == (0, 25, 168, 79)
+    assert pt.recall.popup_box(80, 24, 78, 12) == (0, 4, 80, 14)  # 80x24 client: rows 4..17
 
 
 def test_the_frame_is_the_popups_border():
-    lines = pt.frame(20, 5).lstrip("\x1b[?25l").split("\n")
+    lines = pt.recall.frame(20, 5, pt.TITLE).lstrip("\x1b[?25l").split("\n")
     assert [len(l) for l in lines] == [20] * 5
     assert lines[0].startswith("╭─ OPTMUX eXtract ") and lines[0].endswith("╮") and lines[1] == "│" + " " * 18 + "│"
     assert lines[-1] == "╰" + "─" * 18 + "╯"
@@ -734,9 +734,9 @@ def test_back_from_the_history_eXtract_keeps_the_query_picked_even_when_nothing_
 
 
 def test_status_rows_and_the_tmux_that_has_floating_panes():
-    assert [pt.status_rows(s, "bottom", "bottom") for s in ("on", "off", "2")] == [1, 0, 2]
-    assert pt.status_rows("on", "top", "bottom") == 0 and pt.status_rows("on", "top", "top") == 1
-    assert [pt.has_floating_panes(v) for v in ("3.8", "3.7a", "next-3.8", "3.6", "3.5a", "")] == [True, True, True, False, False, False]
+    assert [pt.recall.status_rows(s, "bottom", "bottom") for s in ("on", "off", "2")] == [1, 0, 2]
+    assert pt.recall.status_rows("on", "top", "bottom") == 0 and pt.recall.status_rows("on", "top", "top") == 1
+    assert [pt.recall.has_floating_panes(v) for v in ("3.8", "3.7a", "next-3.8", "3.6", "3.5a", "")] == [True, True, True, False, False, False]
 
 
 def test_the_lookalike_shows_eXtract_as_it_is_now_not_as_it_opened():
@@ -752,20 +752,20 @@ def test_the_lookalike_shows_eXtract_as_it_is_now_not_as_it_opened():
 def test_query_log_drops_entries_without_usable_times(tmp_path):
     path = tmp_path / "q.json"
     path.write_text('{"a": [], "b": ["x"], "c": [1e999], "d": [5]}')
-    assert pt.load_query_log(str(path)) == {"d": [5.0]}
-    assert pt.history_rows(pt.load_query_log(str(path)), now=10)[0].endswith("\td")
+    assert pt.recall.load_query_log(str(path)) == {"d": [5.0]}
+    assert pt.recall.history_rows(pt.recall.load_query_log(str(path)), now=10)[0].endswith("\td")
 
 
 def test_corrupt_query_log_is_kept_aside_not_replaced(tmp_path):
     path = tmp_path / "q.json"
     path.write_text("{bad")
-    pt.log_query("hello", now=1000, path=str(path))
+    pt.recall.log_query("hello", now=1000, path=str(path))
     assert (tmp_path / "q.json~").read_text() == "{bad"
-    assert list(pt.load_query_log(str(path))) == ["hello"]
+    assert list(pt.recall.load_query_log(str(path))) == ["hello"]
 
 
 def test_history_rows_extra_queries_lose_control_characters():
-    assert pt.history_rows({}, extra=["a\tb\x1b[0m"]) == [" " * pt.HISTORY_META_WIDTH + "\ta b [0m"]
+    assert pt.recall.history_rows({}, extra=["a\tb\x1b[0m"]) == [" " * pt.recall.HISTORY_META_WIDTH + "\ta b [0m"]
 
 
 def test_quote_inside_a_larger_styled_run_is_still_a_quote():

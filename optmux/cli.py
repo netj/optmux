@@ -694,7 +694,7 @@ def setup_tools_env(optmux_dir, data_dir, optmux):
         dest = bin_dir / script.name
         dest.write_bytes(script.read_bytes())
         dest.chmod(0o555)  # read+execute for all (not writable), like tips.sh
-    # only optmux-* helpers live here, so putting them on PATH shadows nothing
+    # only optmux-* helpers (and optmux_*.py they import) live here, so putting them on PATH shadows nothing
     os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
 
     env = {
