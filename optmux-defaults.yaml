@@ -265,7 +265,7 @@
       +tmux: |
         display-popup -E -d '#{pane_current_path}' -w 100% -h 60% -b rounded -T ' OPTMUX Find ' '"$OPTMUX_DIR/bin/optmux-find"'
       +tip: >
-        find a file or a tag (ranked together, omni) or a line (git grep) to edit; C-M-f cycles them and it resumes where you left off
+        find a file or a tag (ranked together, omni) or a line (git grep) to edit; C-M-f cycles them, it resumes where you left off, and C-r recalls past queries
     C-M-g:
       +command: |
         base=$(git rev-parse --abbrev-ref origin/HEAD 2>/dev/null) || base=origin/main

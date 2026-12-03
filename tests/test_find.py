@@ -926,3 +926,20 @@ def test_tags_path_does_not_wait_for_the_first_build(repo, monkeypatch, tmp_path
     out.write_text('foo\ta.py\t1;"\tf\n')
     fd.write_abs_tags(str(repo), out)  # what the build does when done
     assert path.read_text() == f'foo\t{repo}/a.py\t1;"\tf\n'
+
+
+def test_a_query_left_minutes_ago_is_no_longer_opened_on(repo, monkeypatch):
+    monkeypatch.delenv("OPTMUX_FIND_RESUME_MINUTES", raising=False)
+    assert fd.is_stale("files")  # (never left)
+    fd.save_state("files", "app", None)
+    assert not fd.is_stale("files")
+    old = __import__("time").time() - 10 * 60
+    os.utime(fd.state_dir() / "files.last", (old, old))
+    assert fd.is_stale("files")
+    monkeypatch.setenv("OPTMUX_FIND_RESUME_MINUTES", "-1")
+    assert not fd.is_stale("files")
+
+
+def test_the_history_lookalike_leaves_a_live_list_unfiltered():
+    assert "--disabled" in fd.lookalike_argv(["fzf"], "grep", "x", 2)
+    assert fd.lookalike_argv(["fzf"], "files", "x", 0) == ["fzf", "--query=x"]
