@@ -943,3 +943,30 @@ def test_a_query_left_minutes_ago_is_no_longer_opened_on(repo, monkeypatch):
 def test_the_history_lookalike_leaves_a_live_list_unfiltered():
     assert "--disabled" in fd.lookalike_argv(["fzf"], "grep", "x", 2)
     assert fd.lookalike_argv(["fzf"], "files", "x", 0) == ["fzf", "--query=x"]
+    assert "--disabled" in fd.lookalike_argv(["fzf"], "tags", "x", 0, waiting=True)
+
+
+def test_the_history_lookalike_lists_what_was_on_screen_without_listing_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(fd, "candidates", lambda mode, query: [f"made for {query}"])
+    fd.recall.configure(str(tmp_path), query="a")
+    (tmp_path / "listed").write_text("on screen\n")
+    assert fd.lookalike_items(str(tmp_path), "files", "typed since") == "on screen\n"
+    assert fd.lookalike_items(str(tmp_path), "grep", "a") == "on screen\n"
+    assert fd.lookalike_items(str(tmp_path), "grep", "ab") == "made for ab\n"
+
+
+def test_a_lookalike_that_cannot_be_made_is_done_without(tmp_path, monkeypatch):
+    made = []
+
+    def tmux(*args, **kw):
+        if args[0] == "new-pane" and made:
+            raise subprocess.CalledProcessError(1, "tmux")
+        made.append(args)
+        return type("P", (), {"stdout": "%9\n"})()
+
+    monkeypatch.setattr(fd.recall, "tmux", tmux)
+    monkeypatch.setattr(fd.recall, "show_format", lambda fmt, *a: "/dev/tty\t80\t24\t3.8\ton\tbottom")
+    d = str(tmp_path)
+    fd.recall.configure(d, pane="%1", title=" T ", cols=78, rows=12)
+    fd.recall.prepare(d, ["fzf"], lambda: "", ">")
+    assert fd.recall.load(d)["panes"] == [] and made[-1][:3] == ("kill-pane", "-t", "%9")

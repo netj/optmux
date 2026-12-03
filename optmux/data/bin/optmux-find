@@ -1122,18 +1122,28 @@ def self_argv(*args):
     return [sys.executable, os.path.abspath(__file__), *args]
 
 
-def lookalike_argv(look, mode, query, pos):
+def lookalike_argv(look, mode, query, pos, waiting=False):
     """The picker's fzf as it is right now, to show and not to use: how it looks (`look`), the query typed and the
-    cursor. A live source's list is already the answer to the query, so fzf does not filter it."""
-    return [*look, *(["--disabled"] if mode in LIVE else []), f"--query={query}",
+    cursor. A live source's list is already the answer to the query, and a list still `waiting` has its search off:
+    fzf does not filter either."""
+    return [*look, *(["--disabled"] if mode in LIVE or waiting else []), f"--query={query}",
             *([f"--bind=load:pos({pos})+unbind(load)"] if pos else [])]
+
+
+def lookalike_items(d, mode, query):
+    """What the picker lists now: the rows it started with when they still are (a source fzf filters itself, or the
+    same query), else the live source's answer to the query, made again."""
+    config = recall.config(d)
+    if mode not in LIVE or query == config["query"]:
+        return Path(d, "listed").read_text()
+    return "".join(f"{r}\n" for r in candidates(mode, query))
 
 
 def prepare_history(d, query, pos):
     config = recall.config(d)
     mode = config["mode"]
-    rows = candidates(mode, query)
-    recall.prepare(d, lookalike_argv(config["look"], mode, query, pos), "".join(f"{r}\n" for r in rows), f"{mode} > ")
+    argv = lookalike_argv(config["look"], mode, query, pos, waiting=waiting_marker().exists())
+    recall.prepare(d, argv, lambda: lookalike_items(d, mode, query), f"{mode} >")
 
 
 def prepare_history_from_fzf(d):
@@ -1141,23 +1151,17 @@ def prepare_history_from_fzf(d):
     prepare_history(d, os.environ.get("FZF_QUERY", ""), int(os.environ.get("FZF_POS") or 0))
 
 
-def start_history(d, pane, mode, query):
+def start_history(d, pane, mode, query, logged):
     """C-r, after fzf has left. (The lookalike was made while fzf was still up; if not, it is made now.)"""
     if not recall.prepared(d):
         prepare_history(d, query, 0)
-    extra = []  # the M-p histories, newest first
-    for m in MODES:
-        try:
-            extra += reversed((state_dir() / f"{m}.history").read_text().splitlines())
-        except OSError:
-            pass
-    return recall.hand_off(d, self_argv("--resume"), query, query_log_path(), extra, keep=dict(pane=pane, mode=mode))
+    return recall.hand_off(d, self_argv("--resume"), query, query_log_path(), keep=dict(pane=pane, mode=mode, logged=logged))
 
 
 def resume(d):
     """Find again, after the history: the same source, on the query picked (or as it was)."""
     kept, query, _ = recall.chosen(d)
-    return pick(kept["pane"], kept["mode"], query)
+    return pick(kept["pane"], kept["mode"], query, kept["logged"])
 
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -1203,19 +1207,19 @@ def parse_args(argv):
     return ([ns.pane] if ns.pane else []), {k: v for k, v in (("mode", ns.mode), ("query", ns.query)) if v is not None}
 
 
-def pick(pane, start_mode=None, start_query=None):
+def pick(pane, start_mode=None, start_query=None, logged=None):
     with recall.session("optmux-find-") as d:
-        return run_pick(pane, start_mode, start_query, d)
+        return run_pick(pane, start_mode, start_query, logged, d)
 
 
-def run_pick(pane, start_mode, start_query, d):
+def run_pick(pane, start_mode, start_query, logged, d):
     enter_project_root()
     mode = start_mode if start_mode in MODES else tmux_option(MODE_OPTION)
     mode = mode if mode in MODES else MODES[0]
     me = os.path.abspath(sys.argv[0])
     os.environ["OPTMUX_FIND_MARKER"] = str(state_dir() / f"waiting.{os.getpid()}")  # (fzf's --list and --poll inherit it)
     carried = start_query  # what was typed in the source we just switched away from (or handed to us)
-    logged = set()  # queries logged in this run (switching sources carries one along: that is not another use)
+    # `logged`: the last query logged in this search (switching sources, or C-r and back, carries it along: not another use)
     while True:
         # A fresh start resumes the source's own query and the cursor on the entry it was on, unless it was left
         # minutes ago. After a switch
@@ -1239,7 +1243,7 @@ def run_pick(pane, start_mode, start_query, d):
                recall.binding(d, self_argv("--prepare-history", d)),
                f"--expect={','.join([*MODE_KEYS.values(), CYCLE_KEY, 'ctrl-c', 'esc'])}"]
         size = shutil.get_terminal_size()
-        recall.configure(d, pane=pane, title=TITLE, cols=size.columns, rows=size.lines, mode=mode, look=look)
+        recall.configure(d, pane=pane, title=TITLE, cols=size.columns, rows=size.lines, mode=mode, look=look, query=query)
         if mode in ("lsp", "omni"):  # start the hub (and so the servers) now; they boot while the user types
             reap(subprocess.Popen([sys.executable, lsp_exe(), "status"],
                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
@@ -1263,6 +1267,7 @@ def run_pick(pane, start_mode, start_query, d):
         fzf += [f"--bind=every(0.5):transform([ -e {shlex.quote(str(waiting_marker()))} ] && "
                 f"{shlex.quote(sys.executable)} {shlex.quote(me)} --poll {mode} || true)"]
         stdin = "\n".join(rows) + "\n"
+        Path(d, "listed").write_text(stdin)  # (what C-r's lookalike lists)
         proc = subprocess.run(fzf, input=stdin, stdout=subprocess.PIPE, text=True)
         waiting_marker().unlink(missing_ok=True)
         if proc.returncode not in (0, 1, 130):
@@ -1271,13 +1276,13 @@ def run_pick(pane, start_mode, start_query, d):
         query, key, entry = parse_output(proc.stdout)
         remember_query(history, query)
         save_state(mode, query, entry)
-        if query not in logged:
+        if query != logged:
             recall.log_query(query, query_log_path())  # (what C-r recalls: anything you left a query as)
-            logged.add(query)
+            logged = query
         carried = query
         if recall.pressed(d):  # the history: this popup closes, and it opens
             set_tmux_option(MODE_OPTION, mode)
-            return start_history(d, pane, mode, query)
+            return start_history(d, pane, mode, query, logged)
         if key == CYCLE_KEY:
             mode = MODES[(MODES.index(mode) + 1) % len(MODES)]
         elif key in MODE_KEYS.values():

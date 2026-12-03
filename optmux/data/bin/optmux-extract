@@ -864,7 +864,7 @@ def lookalike_argv(config, query, pos, matching):
 def prepare_history(d, query, pos, matching):
     config = recall.config(d)
     argv = ["env", f"OPTMUX_EXTRACT_PROMPT={prompt_for(config['view'])}", *lookalike_argv(config, query, pos, matching)]
-    recall.prepare(d, argv, config["items"], prompt_for(config["view"]))
+    recall.prepare(d, argv, lambda: config["items"], prompt_for(config["view"]))
 
 
 def prepare_history_from_fzf(d):

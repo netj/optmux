@@ -1,4 +1,4 @@
-"""What optmux eXtract and optmux Find share to recall queries: how long the last one stays the starting point, the
+"""What OPTMUX eXtract and OPTMUX Find share to recall queries: how long the last one stays the starting point, the
 log of those typed in the last weeks, and `C-r`, which lists them in a popup "on top of" the picker's.
 
 A popup cannot open another popup (tmux just changes the one it is in), so C-r puts a lookalike of the picker in its
@@ -207,8 +207,9 @@ def config(d):
 
 def prepare(d, argv, items, drawn):
     """C-r, while the picker is still on screen (fzf runs this and waits): the lookalike behind the popup (tmux 3.7+),
-    drawn before the popup goes, so there is nothing to see in between. `argv` is its fzf, `items` what that lists,
-    and `drawn` text that shows once it is up (its prompt)."""
+    drawn before the popup goes, so there is nothing to see in between. `argv` is its fzf, `items()` what that lists
+    (asked only when there is to be a lookalike), and `drawn` text that shows once it is up (its prompt; no trailing
+    space, which `capture-pane` trims). A lookalike that cannot be made is done without."""
     conf = config(d)
     # (one question, not five)
     client, cw, ch, version, status, position = show_format(
@@ -216,26 +217,36 @@ def prepare(d, argv, items, drawn):
     box = popup_box(int(cw), int(ch), conf["cols"], conf["rows"])
     state = dict(client=client, box=box, title=conf["title"], panes=[], status_below=status_rows(status, position, "bottom"))
     if has_floating_panes(version):
-        left, top, width, height = box
-        y = top - status_rows(status, position, "top")
-        with open(os.path.join(d, "frame"), "w") as f:
-            f.write(frame(width, height, conf["title"]))
-        with open(os.path.join(d, "items"), "w") as f:
-            f.write(items)
-        new = ["new-pane", "-d", "-B", "none", "-t", conf["pane"], "-P", "-F", "#{pane_id}",
-               *directory_flags("-c", os.getcwd())]
-        state["panes"] = [  # (the frame, and inside it the same fzf with the same list: no key reaches it)
-            tmux(*new, "-x", str(width), "-y", str(height), "-X", str(left), "-Y", str(y),
-                 shell('cat "$1"; exec sleep 600', os.path.join(d, "frame")), capture_output=True, text=True).stdout.strip(),
-            tmux(*new, "-x", str(width - 2), "-y", str(height - 2), "-X", str(left + 1), "-Y", str(y + 1),
-                 f"{shlex.join(argv)} < {shlex.quote(os.path.join(d, 'items'))} > /dev/null; exec sleep 600",
-                 capture_output=True, text=True).stdout.strip(),
-        ]
-        for _ in range(30):  # (a moment: it is only fzf)
-            if drawn in tmux("capture-pane", "-p", "-t", state["panes"][1], capture_output=True, text=True).stdout:
-                break
-            time.sleep(0.01)
+        try:
+            lookalike(d, conf, state, status_rows(status, position, "top"), argv, items(), drawn)
+        except (OSError, subprocess.CalledProcessError):
+            for pane in state["panes"]:
+                tmux("kill-pane", "-t", pane, capture_output=True)
+            state["panes"] = []
     save(d, state)
+
+
+def lookalike(d, conf, state, status_above, argv, items, drawn):
+    """The floating panes (added to `state["panes"]` as they are made): the frame, and in it the same fzf with the
+    same list, which no key reaches."""
+    left, top, width, height = state["box"]
+    y = top - status_above
+    with open(os.path.join(d, "frame"), "w") as f:
+        f.write(frame(width, height, conf["title"]))
+    with open(os.path.join(d, "items"), "w") as f:
+        f.write(items)
+    new = ["new-pane", "-d", "-B", "none", "-t", conf["pane"], "-P", "-F", "#{pane_id}", *directory_flags("-c", os.getcwd())]
+    for size, command in (
+        (["-x", str(width), "-y", str(height), "-X", str(left), "-Y", str(y)],
+         shell('cat "$1"; exec sleep 600', os.path.join(d, "frame"))),
+        (["-x", str(width - 2), "-y", str(height - 2), "-X", str(left + 1), "-Y", str(y + 1)],
+         f"{shlex.join(argv)} < {shlex.quote(os.path.join(d, 'items'))} > /dev/null; exec sleep 600"),
+    ):
+        state["panes"].append(tmux(*new, *size, command, capture_output=True, text=True).stdout.strip())
+    for _ in range(30):  # (a moment: it is only fzf)
+        if drawn in tmux("capture-pane", "-p", "-t", state["panes"][1], capture_output=True, text=True).stdout:
+            break
+        time.sleep(0.01)
 
 
 def prepared(d):
