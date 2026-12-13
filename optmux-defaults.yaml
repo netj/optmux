@@ -6,7 +6,6 @@
     tmux-plugins/tmux-pain-control:  # move around panes with j and k, a bit like vim; resize panes like vim
     Morantron/tmux-fingers:          # prefix+F to highlight and copy URLs/paths/hashes/IPs
       fingers-skip-wizard: 1
-    netj/tmux-yank:
     tmux-plugins/tmux-resurrect:
       resurrect-strategy-vim: session
       resurrect-capture-pane-contents: true

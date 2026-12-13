@@ -38,13 +38,6 @@ start_directory: .
       #fingers-pattern-1: '\b[A-Z][A-Z0-9]+-\d+\b'   # ticket ids like OPT-123
       #fingers-pattern-2: 'issue #(?<match>\d+)'
 
-    netj/tmux-yank:                     # y in copy mode copies to the system clipboard
-      #yank_action: copy-pipe            # stay in copy mode after yanking
-      #yank_with_mouse: off              # let the mouse select without copying
-      #yank_selection_mouse: clipboard   # (Linux) clipboard, primary, or secondary
-      #shell_mode: vi                    # vi keys at the tmux command prompt too
-      #override_copy_command: wl-copy    # when your clipboard tool isn't one it knows
-
     tmux-plugins/tmux-resurrect:        # prefix+Ctrl-s saves the layout, prefix+Ctrl-r restores it
       resurrect-strategy-vim: session
       resurrect-capture-pane-contents: true
