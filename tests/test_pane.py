@@ -204,6 +204,20 @@ def test_float_is_a_window_while_zoomed(server):
     assert server.panes()[new]["window"] != server.panes()[server.origin]["window"] and server.zoomed()
 
 
+@pytest.mark.parametrize("args, prompt", [
+    (["--float", "--detached"], "Select this pane, then press Return/Enter"),
+    (["--detached"], "Select this pane, then press Return/Enter"),
+    (["--window", "--detached"], "$?. Press Return/Enter"),
+    (["--float"], "$?. Press Return/Enter"),
+])
+def test_a_held_pane_without_the_focus_says_to_select_it(server, args, prompt):
+    server.pane(*args, "--remain", "on-error", "--", "exit 3")
+    new = server.new()
+    screen = lambda: server.tmux("capture-pane", "-p", "-J", "-t", new)  # noqa: E731
+    wait_for(lambda: "to dismiss" in screen())
+    assert prompt.replace("$?", "Exit status 3") in screen()
+
+
 def test_send_keys_types_each_line_into_the_new_pane(server, tmp_path):
     server.pane("--detached", "--send-keys", f"echo '#{{x}}' >{tmp_path}/a\n\necho -n >{tmp_path}/b")
     wait_for(lambda: (tmp_path / "b").exists())

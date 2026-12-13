@@ -170,7 +170,10 @@ if [[ -n $command ]]; then
         # a detached pane pauses out of sight, so ring the terminal bell: tmux flags the window (monitor-bell)
         bell=
         [[ -n $detached ]] && bell="printf '\\a'; "
-        pause="bash -c \"${bell}echo; echo; read -p '[optmux] Exit status \$?. Press Return/Enter to dismiss...'\""
+        # nor does a detached split or float have the focus: Return pressed now would go to another pane
+        press='Press'
+        [[ -n $detached && $place != window ]] && press='Select this pane, then press'
+        pause="bash -c \"${bell}echo; echo; read -p '[optmux] Exit status \$?. $press Return/Enter to dismiss...'\""
         if [[ $remain == always ]]; then then_=';'; else then_='||'; fi
         trimmed=${command%"${command##*[![:space:]]}"}
         word=EOC  # (a word no line of the command is)
