@@ -17,7 +17,7 @@
 
 ## Clipboard and OSC 52
 
-OPTMUX ships [tmux-yank](https://github.com/netj/tmux-yank) and sets `set-clipboard on` + `allow-passthrough on`, so yanking in copy-mode lands on your system clipboard. Locally that goes through `pbcopy`/`xclip`. **Over SSH, [OSC 52](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html#h3-Operating-System-Commands) is the only mechanism** — the remote tmux emits an escape sequence and your local terminal writes it to the clipboard, with no relay, agent, or daemon in between.
+OPTMUX sets `set-clipboard on` + `allow-passthrough on`, and points TMUX's `copy-command` at your system's clipboard command (`pbcopy`, `clip.exe`, `wl-copy` (under Wayland), `xsel` or `xclip`, whichever is found first), so copying in copy-mode (mouse drag, double-click, `y`, `Enter` with vi keys, or `M-w` with emacs keys) lands on your system clipboard. To use another command, `set -s copy-command ...` in your `+tmux_config`. **Over SSH, [OSC 52](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html#h3-Operating-System-Commands) is the only mechanism** — the remote tmux emits an escape sequence and your local terminal writes it to the clipboard, with no relay, agent, or daemon in between.
 
 ### macOS Terminal.app has no OSC 52 support
 

@@ -196,6 +196,22 @@ def _apply_overrides(item, title=None, key=None):
     return item._replace(title=new_title, key=new_key)
 
 
+ACTION_KEYS = ("tmux", "command", "send_keys", "new_window", "float_window")
+
+
+def _item_command(entry, label):
+    """The `{ ... }` command block for a menu entry's action fields, or None."""
+    if "tmux" in entry:
+        return "{ %s }" % entry["tmux"]
+    opts = dict(entry)
+    if "new_window" not in opts and "float_window" not in opts:
+        opts["new_window"] = True
+    parts = actions.build_action_parts(opts, label, menu=True)
+    if parts is None:
+        return None
+    return "{ %s }" % " ; ".join(parts)
+
+
 def _custom_item(entry, context):
     """Build a menu item from a custom (non-default-referencing) entry.
 
@@ -209,17 +225,9 @@ def _custom_item(entry, context):
     if not key:
         return None
     title = entry.get("title", key)
-    label = "menu.%s item %r" % (context, title)
-    if "tmux" in entry:
-        command = "{ %s }" % entry["tmux"]
-    else:
-        opts = dict(entry)
-        if "new_window" not in opts and "float_window" not in opts:
-            opts["new_window"] = True
-        parts = actions.build_action_parts(opts, label, menu=True)
-        if parts is None:
-            return None
-        command = "{ %s }" % " ; ".join(parts)
+    command = _item_command(entry, "menu.%s item %r" % (context, title))
+    if command is None:
+        return None
     return "'%s' '%s' %s" % (actions.sq(title), actions.sq(key), command)
 
 
@@ -237,6 +245,7 @@ def render_context(context, entries, source="<menu>"):
     by_name = {d.name: d for d in defaults if d.name}
     used = set()
     positions = {}
+    overrides = {}  # name -> title/key/command set so far, so a later layer only changes what it names
     chunks = []
     for entry in entries or []:
         if entry == "*":
@@ -273,7 +282,17 @@ def render_context(context, entries, source="<menu>"):
                     file=sys.stderr,
                 )
                 continue
-            chunk = _chunk(_apply_overrides(item, entry.get("title"), entry.get("key")))
+            merged = overrides.setdefault(name, {})
+            merged.update({k: entry[k] for k in ("title", "key") if k in entry})
+            if any(k in entry for k in ACTION_KEYS):
+                # an action field replaces what the item does, keeping its place and (conditional) title
+                command = _item_command(entry, "menu.%s item %r" % (context, name))
+                if command is not None:
+                    merged["command"] = command
+            item = _apply_overrides(item, merged.get("title"), merged.get("key"))
+            if "command" in merged:
+                item = item._replace(command=merged["command"])
+            chunk = _chunk(item)
             if name in positions:
                 chunks[positions[name]] = chunk
             else:
