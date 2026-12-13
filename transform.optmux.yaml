@@ -76,7 +76,7 @@ start_directory: .
   #  my-settings: |
   #    set -g history-limit 100000       # tmux-sensible's 50000 is plenty for most
   #    set -g status-position top
-  #    set -g renumber-windows on
+  #    set -g renumber-windows off      # optmux turns it on
   #    setw -g mode-keys vi
 
   # --- Shortcuts ----------------------------------------------------------------------------------------------
