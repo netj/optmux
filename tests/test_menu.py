@@ -29,6 +29,13 @@ def test_render_context_remap_default_item():
     assert items == "'Detach' 'q' {detach-client}"
 
 
+def test_render_context_default_item_with_action_changes_only_its_command():
+    items = menu.render_context("window", [{"default": "Swap Left", "key": "P", "tmux": "swap-window -d -t :-1"}, "*"])
+    assert "'#{?#{>:#{session_windows},1},,-}Swap Left' 'P' { swap-window -d -t :-1 }" in items
+    assert items.count("Swap Left") == 1
+    assert items.index("Swap Left") < items.index("Swap Right")
+
+
 def test_render_context_conditional_default_item_retitle_preserves_conditional():
     items = menu.render_context("pane", [{"default": "Horizontal Split", "title": "Split Right"}])
     assert items == "'#{?#{!:#{pane_floating_flag}},Split Right,}' 'h' {split-window -h}"

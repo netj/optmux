@@ -126,16 +126,17 @@ what you're adding or reordering:
 The bundled defaults also add **Find** (`C-M-f`) and **eXtract** (`C-M-x`) to the pane and window menus, so they are one right-click away. Menu layers add up (yours come after the bundled items), so a key of yours that is also `f` or `x` loses its accelerator to them: pick another.
 
 - **`+key:` / `+title:`** — the accelerator and label for a custom item, plus the [action block](#action-block) fields (`+command:`, `+tmux:`, `+send_keys:`, `+new_window:`, `+float_window:`, `+zoom:`, `+detached:`, `+remain:`)
-- **`+default: <name>`** (or a bare string) — reuses one of tmux's own items by name; add `+title:`/`+key:` alongside it to retitle or remap that item without changing what it does
+- **`+default: <name>`** (or a bare string) — reuses one of tmux's own items by name; add `+title:`/`+key:` alongside it to retitle or remap that item, and an action field (`+tmux:`, `+command:`, ...) to change what it does while it keeps its place (the bundled window menu does this to make Swap Left/Right wrap around the ends)
 - **`separator`** (or `""`) — a divider line
 - Supported contexts: `session`, `window`, `pane`. A context left out of `+menu:` keeps tmux's untouched default.
 
 **Reordering/retitling only touches items you name.** `"*"` inserts *unclaimed*
 defaults (in tmux's own order) wherever it appears — it doesn't replace a
 default item you've already referenced by name, and it doesn't drop one just
-because you added a same-key custom item ahead of it. To actually replace a
-default item's behavior (not just its label or key), leave `"*"` out and
-list every item you want, in order — see the session example below.
+because you added a same-key custom item ahead of it. To change what a
+default item does, give it an action field under its `+default:` name; to
+drop items, leave `"*"` out and list every item you want, in order — see the
+session example below.
 
 More examples:
 

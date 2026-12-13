@@ -1,6 +1,7 @@
 """Window placement and reordering from optmux-tmux.conf (real tmux, private socket):
 new windows open after the current one, N/P move a window and wrap around the ends,
-and the window menu has Move To First / Move To Last."""
+H/L move it to the first/last place, and the window menu does the same to the window
+it was opened on."""
 
 import re
 import shutil
@@ -53,6 +54,8 @@ def tmux(tmp_path):
         conf_line(r"unbind \^C; bind \^C "),
         conf_line(r"bind -r N "),
         conf_line(r"bind -r P "),
+        conf_line(r"unbind H; bind H "),
+        conf_line(r"unbind L; bind L "),
     ]))
     run.source, run.press, run.windows = source, press, windows
     yield run
@@ -107,9 +110,52 @@ def test_N_and_P_leave_a_lone_window_alone(tmux):
     assert tmux.windows() == "0:A*"
 
 
-def test_window_menu_has_move_to_first_and_last_after_swaps():
-    items = menu.render_context("window", cli.load_bundled_defaults()["menu"]["window"])
-    swap_right = items.index("Swap Right'")
-    first = items.index("'Move To First' '<' { move-window -b -t :^")
-    last = items.index("'Move To Last' '>' { move-window -a -t :$")
-    assert swap_right < first < last < items.index("Swap Marked'")
+def test_H_and_L_move_to_the_first_and_last_place(tmux):
+    add_windows(tmux, "B", "C", "D")
+    tmux("select-window", "-t", ":C")
+    tmux.press("H")
+    assert tmux.windows() == "0:C* 1:A 2:B 3:D"
+    tmux.press("L")
+    assert tmux.windows() == "0:A 1:B 2:D 3:C*"
+
+
+def window_menu_items():
+    return menu.render_context("window", cli.load_bundled_defaults()["menu"]["window"])
+
+
+def menu_command(items, title):
+    """The command block of the menu item titled `title`, without its outer braces."""
+    start = items.index("{", items.index(title))
+    depth = 0
+    for end in range(start, len(items)):
+        depth += {"{": 1, "}": -1}.get(items[end], 0)
+        if depth == 0:
+            return items[start + 1:end].strip()
+
+
+def test_window_menu_moves_use_the_prefix_keys_in_order():
+    items = window_menu_items()
+    order = [items.index(t) for t in (
+        "Swap Left' 'P'", "Swap Right' 'N'", "'Move To First' 'H'", "'Move To Last' 'L'", "Swap Marked'")]
+    assert order == sorted(order)
+    assert items.count("Swap Left'") == 1 and items.count("Swap Right'") == 1  # "*" didn't add tmux's own
+
+
+@pytest.mark.parametrize("title, on, expected", [
+    ("Swap Right'", "B", "0:A 1:C 2:B* 3:D"),
+    ("Swap Right'", "D", "0:D* 1:A 2:B 3:C"),
+    ("Swap Left'", "C", "0:A 1:C* 2:B 3:D"),
+    ("Swap Left'", "A", "0:B 1:C 2:D 3:A*"),
+    ("'Move To First'", "C", "0:C* 1:A 2:B 3:D"),
+    ("'Move To Last'", "B", "0:A 1:C 2:D 3:B*"),
+])
+def test_window_menu_moves_the_window_it_was_opened_on(tmux, title, on, expected):
+    # a right-click menu's commands see its window in formats, while :+1/:-1 count from the
+    # current window: replay the item with the menu's window filled in, from another window
+    add_windows(tmux, "B", "C", "D")
+    target = tmux("display-message", "-p", "-t", ":" + on, "#{window_id}").stdout.strip()
+    tmux("select-window", "-t", ":A" if on != "A" else ":B")
+    command = menu_command(window_menu_items(), title)
+    command = command.replace("#{window_id}", target, 1)
+    tmux.source(command)
+    assert tmux.windows() == expected
