@@ -1068,6 +1068,12 @@ def remember_query(path, query):
 
 # ---- the picker ----------------------------------------------------------------------------------------
 
+def prompt(mode):
+    """`tags >` padded to the width of C-r's `history >`, so the query starts in the same column in every source and
+    under the history's."""
+    return f"{mode} >".ljust(len(recall.HISTORY_PROMPT))
+
+
 def header(mode):
     tabs = "  ".join(f"[{m} {MODE_KEYS[m].replace('ctrl-', 'C-')}]" if m == mode else f"{m} {MODE_KEYS[m].replace('ctrl-', 'C-')}"
                      for m in MODES)
@@ -1143,7 +1149,7 @@ def prepare_history(d, query, pos):
     config = recall.config(d)
     mode = config["mode"]
     argv = lookalike_argv(config["look"], mode, query, pos, waiting=waiting_marker().exists())
-    recall.prepare(d, argv, lambda: lookalike_items(d, mode, query), f"{mode} >")
+    recall.prepare(d, argv, lambda: lookalike_items(d, mode, query), f"{mode} >")  # (what shows of the prompt once the lookalike is up)
 
 
 def prepare_history_from_fzf(d):
@@ -1234,7 +1240,7 @@ def run_pick(pane, start_mode, start_query, logged, d):
         compact = mode == "grep" and preview_showing()
         look = ["fzf", "--ansi", "--no-hscroll", "--delimiter=\t",  # (no scrolling the row to show a match: the name stays in view)
                 "--with-nth=3" if compact or mode != "grep" else "--with-nth=3..4", "--no-sort" if mode in LIVE else "--tiebreak=index",
-                f"--prompt={mode} > ", f"--header={header(mode)}"]
+                f"--prompt={prompt(mode)}", f"--header={header(mode)}"]
         if preview_enabled():  # beside the list, the file at the line; C-/ toggles it
             look += preview_args(me, mode, compact)
         fzf = [*look, "--print-query", f"--query={query}",
