@@ -78,6 +78,8 @@ def server():
     s.tmux("new-session", "-d", "-x", "100", "-y", "30", "-c", literal(str(s.work)), "sleep 600")
     s.tmux("set-option", "-g", "default-shell", "/bin/bash")
     s.origin = s.show("", "#{pane_id}")
+    # optmux-pane reads the origin's directory, which tmux cannot tell until the pane's process has got there
+    wait_for(lambda: s.show(s.origin, "#{pane_current_path}") == os.path.realpath(s.work))
     yield s
     s.tmux("kill-server", check=False)
     shutil.rmtree(root, ignore_errors=True)
