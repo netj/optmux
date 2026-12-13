@@ -245,6 +245,7 @@ def render_context(context, entries, source="<menu>"):
     by_name = {d.name: d for d in defaults if d.name}
     used = set()
     positions = {}
+    overrides = {}  # name -> title/key/command set so far, so a later layer only changes what it names
     chunks = []
     for entry in entries or []:
         if entry == "*":
@@ -281,12 +282,16 @@ def render_context(context, entries, source="<menu>"):
                     file=sys.stderr,
                 )
                 continue
-            item = _apply_overrides(item, entry.get("title"), entry.get("key"))
+            merged = overrides.setdefault(name, {})
+            merged.update({k: entry[k] for k in ("title", "key") if k in entry})
             if any(k in entry for k in ACTION_KEYS):
                 # an action field replaces what the item does, keeping its place and (conditional) title
                 command = _item_command(entry, "menu.%s item %r" % (context, name))
                 if command is not None:
-                    item = item._replace(command=command)
+                    merged["command"] = command
+            item = _apply_overrides(item, merged.get("title"), merged.get("key"))
+            if "command" in merged:
+                item = item._replace(command=merged["command"])
             chunk = _chunk(item)
             if name in positions:
                 chunks[positions[name]] = chunk
