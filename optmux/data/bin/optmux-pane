@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # optmux-pane — open a pane (or a floating pane, or a window) from another pane, the OPTMUX way.
 #
-# The one place that decides where a new pane goes: optmux's shortcuts and menu, eXtract, and Find all
+# The one place that decides where a new pane goes: OPTMUX's shortcuts and menu, eXtract, and Find all
 # open theirs through it. A split goes above (so a bottom-anchored prompt doesn't jump), or across the
 # window's edge when optmux-split-fits says the pane is too short to halve. One COMMAND word is a shell
 # command line; several are the words of one. When it cannot open anything, it says why on stderr and
@@ -25,7 +25,7 @@ usage: optmux-pane [--above|--below|--float|--window] [options] [-- COMMAND...]
   --keep-zoom          split: a zoomed origin is zoomed again after the command
   --detached           leave the focus where it is
   --remain WHEN        hold the pane open after the command: never (default), on-error, always
-  --rm FILE            remove FILE after the command (or if it cannot start); repeatable
+  --rm FILE            remove FILE after COMMAND (or if it cannot start); repeatable
   --send-keys TEXT     type TEXT into the new pane, a line at a time
   --print              print the new pane's id (%N)
   --quiet              on failure, say why in the status line and exit 0 (for tmux bindings)
@@ -53,6 +53,10 @@ literal() {  # $1 for a tmux argument that expands formats: `#` doubled, except 
         out+=$run
     done
     printf %s "$out$rest"
+}
+
+arg() {  # $1 as a tmux argument of its own: tmux takes a trailing `;` for the end of the command, unless `\;`
+    if [[ $1 == *\; ]]; then printf %s "${1%;}\\;"; else printf %s "$1"; fi
 }
 
 quote() {  # $1 as one word of a shell command, for whatever shell the pane runs
@@ -112,6 +116,8 @@ fail() {  # clean up, say why, and leave
     exit 1
 }
 
+(( ${#files[@]} && ! ${#words[@]} )) && [[ -z $command_option ]] && die "--rm needs a COMMAND"
+
 # the command (and its `rm`) runs in the new pane's directory, not the caller's
 for i in ${files[@]+"${!files[@]}"}; do
     [[ ${files[i]} == /* ]] || files[i]=$PWD/${files[i]}
@@ -136,13 +142,14 @@ fi
 # (one tmux call for both lines: each call costs some milliseconds of a keypress)
 directory='#{pane_current_path}'
 [[ -n $session_dir ]] && directory='#{session_path}'
-info=$(t display-message -p -t "$pane" '#{window_zoomed_flag} #{window_panes} #{session_id}:#{window_id}' \; \
+info=$(t display-message -p -t "$pane" \
+         '#{window_zoomed_flag} #{window_panes} #{session_id}:#{window_id} #{P:#{?pane_active,#{pane_id},}}' \; \
          display-message -p -t "$pane" "$directory" 2>&1) || fail "$info"
-read -r zoomed panes window <<<"$info"
+read -r zoomed panes window active <<<"$info"
 [[ $window == *:@* ]] || fail "no such pane: $pane"
 [[ -n $cwd && -z $session_dir ]] || cwd=${info#*$'\n'}
 where=()
-[[ -d $cwd ]] && where=(-c "$(literal "$cwd")")
+[[ -d $cwd ]] && where=(-c "$(arg "$(literal "$cwd")")")
 
 # the new pane's command line, if not a plain shell
 command=
@@ -163,18 +170,19 @@ if [[ -n $command ]]; then
         trimmed=${command%"${command##*[![:space:]]}"}
         printf -v command '_script=$(cat <<'\''EOC'\''\n%s\nEOC\n)\n"$SHELL" -euc "$_script" %s %s' "$trimmed" "$then_" "$pause"
     fi
+    # (each on a line of its own: the command may end in a comment, `&` or a heredoc)
     if (( ${#files[@]} )); then
-        command+="; rm -f"
+        command+=$'\n'"rm -f"
         for file in "${files[@]}"; do command+=" $(quote "$file")"; done
     fi
     # quitting hands the zoom back to the pane this was opened from
     if [[ -n $keep_zoom && $zoomed == 1 && $place =~ ^(above|below)$ ]]; then
-        command+="; tmux select-pane -Z -t $(quote "$pane")"
+        command+=$'\n'"tmux select-pane -Z -t $(quote "$pane")"
     fi
 fi
 
 open() {  # open WORDS...: run the tmux command that opens something; sets $new to the pane's id, or to the error
-    new=$(t "$@" -P -F '#{pane_id}' ${where[@]+"${where[@]}"} ${command:+"$command"} 2>&1)
+    new=$(t "$@" -P -F '#{pane_id}' ${where[@]+"${where[@]}"} ${command:+"$(arg "$command")"} 2>&1)
 }
 open_window() { open new-window -a ${detached:+-d} -t "$window"; }  # right after that pane's window
 split() {  # split [-f]: -f for across the window's edge
@@ -199,19 +207,19 @@ case $place in
 esac || fail "$new"
 [[ -z $print ]] || echo "$new"
 
-# a detached split unzoomed the window: give the origin its zoom back (a lone pane counts as zoomed,
-# and tmux unzooms again when the new pane dies)
+# a detached split unzoomed the window: zoom the pane that has the focus again, the origin or not
+# (a lone pane counts as zoomed; tmux unzooms again when the new pane dies)
 if [[ $place =~ ^(above|below)$ && -n $detached && -n $zoom ]] && [[ $zoomed == 1 || $panes == 1 ]]; then
-    t resize-pane -Z -t "$pane"
+    t resize-pane -Z -t "$active"
 fi
 
 if [[ -n $typing ]]; then
     typed=
     while IFS= read -r line; do
         [[ $line == *[![:space:]]* ]] || continue
-        t send-keys -t "$new" -- "$line" Enter || fail "cannot type into the new pane"
+        t send-keys -t "$new" -- "$(arg "$line")" Enter || fail "cannot type into the new pane"
         typed=1
     done <<<"$send_keys"
-    [[ -n $typed ]] || t send-keys -t "$new" -- "$send_keys" Enter
+    [[ -n $typed ]] || t send-keys -t "$new" -- "$(arg "$send_keys")" Enter
 fi
 exit 0

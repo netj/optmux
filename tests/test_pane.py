@@ -241,6 +241,38 @@ def test_relative_paths_are_the_callers(server, tmp_path):
     assert os.path.realpath((tmp_path / "sub" / "here").read_text().strip()) == os.path.realpath(tmp_path / "sub")
 
 
+# tmux takes an argument's trailing `;` for the end of the command
+def test_a_trailing_semicolon_is_the_callers(server, tmp_path):
+    server.pane("--", f"find {tmp_path} -maxdepth 0 -exec touch {tmp_path}/found \\;")
+    wait_for(lambda: (tmp_path / "found").exists())
+    server.pane("--detached", "--send-keys", f"echo hi >{tmp_path}/typed;\n;")
+    wait_for(lambda: (tmp_path / "typed").exists())
+
+
+@pytest.mark.parametrize("command", ["true # note", "sleep 0.1 &", "cat >/dev/null <<E\nx\nE"])
+def test_the_temp_file_is_removed_however_the_command_ends(server, tmp_path, command):
+    temp = tmp_path / "t"
+    temp.write_text("x")
+    server.pane("--rm", str(temp), "--", command)
+    wait_for(lambda: not temp.exists())
+
+
+def test_a_temp_file_needs_a_command_to_remove_it_after(server, tmp_path):
+    (tmp_path / "t").write_text("x")
+    p = server.run("--rm", str(tmp_path / "t"))
+    assert p.returncode == 2 and "--rm" in p.stderr and len(server.panes()) == 1
+
+
+def test_a_detached_split_from_another_pane_leaves_the_focus_and_zoom(server):
+    server.tmux("split-window", "-d", "-l", "8", "sleep 600")
+    active, other = server.origin, next(p for p in server.panes() if p != server.origin)
+    server.tmux("resize-pane", "-Z", "-t", active)
+    server.origin = other
+    server.pane("--zoom", "--detached", "--", "sleep 600")
+    server.origin = active
+    assert server.panes()[active]["active"] == "1" and server.zoomed()
+
+
 def test_a_directory_that_is_not_there_is_an_error(server):
     p = server.run("--cwd", "/no/such/dir")
     assert p.returncode == 1 and "no such directory" in p.stderr and len(server.panes()) == 1

@@ -102,11 +102,11 @@ Opens a pane the way OPTMUX's shortcuts do: a split above the current pane (acro
 | `--below`, `--float`, `--window` | split below instead; a floating pane (a window while the window is zoomed, or before tmux 3.7); a window right after the current one |
 | `--from PANE` | open from this pane instead of `$TMUX_PANE` |
 | `--cwd DIR`, `--session-dir` | start in DIR, or the session's directory, instead of the pane's |
-| `--zoom` | zoom the new split; with `--detached`, keep the original pane zoomed |
+| `--zoom` | zoom the new split; with `--detached`, keep the focused pane zoomed |
 | `--keep-zoom` | if the window was zoomed, zoom the original pane again when the command ends |
 | `--detached` | leave the focus where it is |
 | `--remain on-error\|always` | keep the pane up after the command until you press Return |
-| `--rm FILE` | remove FILE after the command, or if the pane cannot be opened |
+| `--rm FILE` | remove FILE after COMMAND, or if the pane cannot be opened |
 | `--send-keys TEXT` | type TEXT into the new pane, a line at a time |
 | `--print` | print the new pane's id |
 | `--quiet` | on failure, show why in the status line and exit 0, for use in tmux bindings |
