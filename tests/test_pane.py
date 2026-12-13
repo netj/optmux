@@ -78,6 +78,8 @@ def server():
     s.tmux("new-session", "-d", "-x", "100", "-y", "30", "-c", literal(str(s.work)), "sleep 600")
     s.tmux("set-option", "-g", "default-shell", "/bin/bash")
     s.origin = s.show("", "#{pane_id}")
+    # optmux-pane reads the origin's directory, which tmux cannot tell until the pane's process has got there
+    wait_for(lambda: s.show(s.origin, "#{pane_current_path}") == os.path.realpath(s.work))
     yield s
     s.tmux("kill-server", check=False)
     shutil.rmtree(root, ignore_errors=True)
@@ -202,6 +204,20 @@ def test_float_is_a_window_while_zoomed(server):
     server.pane("--float", "--detached", "--", "sleep 600")
     new, = set(server.panes()) - before
     assert server.panes()[new]["window"] != server.panes()[server.origin]["window"] and server.zoomed()
+
+
+@pytest.mark.parametrize("args, prompt", [
+    (["--float", "--detached"], "Select this pane, then press Return/Enter"),
+    (["--detached"], "Select this pane, then press Return/Enter"),
+    (["--window", "--detached"], "$?. Press Return/Enter"),
+    (["--float"], "$?. Press Return/Enter"),
+])
+def test_a_held_pane_without_the_focus_says_to_select_it(server, args, prompt):
+    server.pane(*args, "--remain", "on-error", "--", "exit 3")
+    new = server.new()
+    screen = lambda: server.tmux("capture-pane", "-p", "-J", "-t", new)  # noqa: E731
+    wait_for(lambda: "to dismiss" in screen())
+    assert prompt.replace("$?", "Exit status 3") in screen()
 
 
 def test_send_keys_types_each_line_into_the_new_pane(server, tmp_path):
