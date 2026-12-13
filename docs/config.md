@@ -294,7 +294,7 @@ You configure OPTMUX in your YAML ([`+optmux:`](#optmux-yaml-config)), never in 
 | `tmux/tmux.sock` | The project's tmux server socket, which is what isolates it (a symlink to a socket under the system temp directory when the path would be too long) |
 | `tmux/plugins/` | Plugins TPM installed |
 | `tmux/resurrect/` | Saved sessions (tmux-resurrect) |
-| `find/` | [OPTMUX Find](usage-find.md)'s tags index, history, and recent files |
+| `find/` | [OPTMUX Find](usage-find.md)'s tags index, query history, and recent files |
 
 Deleting the directory, once the session is stopped, is harmless: the next launch generates it again and reinstalls the plugins, and only your saved sessions and Find history are lost, plus any `tmux/tmux.NAME.conf` files you added there. Those are sourced too and left alone on relaunch, but [`+tmux_config:`](#tmux_config) keeps them in your YAML where they belong.
 

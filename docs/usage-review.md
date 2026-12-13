@@ -27,6 +27,6 @@ Bundled helper scripts in `$OPTMUX_DIR/bin`, available in every pane:
 | `optmux-open-url URI` | Opens a hyperlink: files in your editor at the linked line, web links in the browser |
 | `optmux-env CMD...` | Runs a command with OPTMUX's settings. See [optmux-env](config.md#optmux-env) |
 | `optmux-diff-base` | Diffs the branch against the default branch (`origin/HEAD`, else `origin/main`): a diffstat, then the patch, i.e. what a PR would contain (`C-M-d`, lazygit's `Ctrl-g`) |
-| `optmux-find [PANE]` | Finds a file, a line (live `git grep`), a ctags tag, a language-server symbol, or tags and files ranked together (omni) and opens it in an editor split at that line (`C-M-f`). Resumes where you left off (mode, query, cursor). See [OPTMUX Find](usage-find.md) |
+| `optmux-find [PANE]` | Finds a file, a line (live `git grep`), a ctags tag, a language-server symbol, or tags and files ranked together (omni) and opens it in an editor split at that line (`C-M-f`). Resumes where you left off (mode; query and cursor for 5 minutes), and `C-r` recalls past queries. See [OPTMUX Find](usage-find.md) |
 | `optmux-extract [PANE]` | Picks lines, styled spans, URLs/paths/hashes/PR numbers/versions from a pane's screen and types or copies them (`C-t X`, `C-M-x`). See [OPTMUX eXtract](usage-extract.md) |
 | `optmux-gh-open` | Opens the current branch's PR on GitHub, or the repo page (`C-M-w`) |
