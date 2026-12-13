@@ -288,7 +288,7 @@
       +command: |
         "$OPTMUX_DIR/bin/optmux-gh-open"
       +detached: true
-      +new_window: true
+      +float_window: true
       +tip: open PR (or repo) on GitHub
     C-M-x:
       +tmux: |
