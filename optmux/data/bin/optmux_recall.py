@@ -4,7 +4,7 @@ log of those typed in the last weeks, and `C-r`, which lists them in a popup "on
 A popup cannot open another popup (tmux just changes the one it is in), so C-r puts a lookalike of the picker in its
 place, in floating panes (tmux 3.7+): its rounded, titled frame, and in it the same fzf with the same list, query
 and cursor, given no keys. The picker's popup closes, and from outside any popup the history opens as a popup with
-its prompt on the picker's prompt line (this file, run as a script). Then the picker opens again as a popup on the
+its prompt on the picker's prompt row (this file, run as a script). Then the picker opens again as a popup on the
 query picked (showing a copy of the lookalike until its fzf draws), and the lookalike goes. Older tmux: no lookalike.
 
 A picker's side of it, with `d` a directory from `session()`:
@@ -105,7 +105,7 @@ def ago(seconds):
 
 def history_rows(log, now=None, extra=()):
     """C-r's list, most recently used first, one row per query: `last used, uses this week \\t query`.
-    The first column is a fixed HISTORY_META_WIDTH wide, so the queries line up where the prompt ends. Queries in
+    The first column is a fixed HISTORY_META_WIDTH wide, so the queries start where HISTORY_PROMPT ends, under what you type. Queries in
     `extra` (the M-p histories, e.g. from before the log existed) follow, once, without a time."""
     now = time.time() if now is None else now
     rows = []
@@ -219,7 +219,7 @@ def prepare(d, argv, items, drawn):
     if has_floating_panes(version):
         try:
             lookalike(d, conf, state, status_rows(status, position, "top"), argv, items(), drawn)
-        except (OSError, subprocess.CalledProcessError):
+        except Exception:  # (whatever goes wrong: the history is what was asked for)
             for pane in state["panes"]:
                 tmux("kill-pane", "-t", pane, capture_output=True)
             state["panes"] = []

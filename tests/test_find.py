@@ -970,3 +970,26 @@ def test_a_lookalike_that_cannot_be_made_is_done_without(tmp_path, monkeypatch):
     fd.recall.configure(d, pane="%1", title=" T ", cols=78, rows=12)
     fd.recall.prepare(d, ["fzf"], lambda: "", ">")
     assert fd.recall.load(d)["panes"] == [] and made[-1][:3] == ("kill-pane", "-t", "%9")
+
+
+def test_the_lookalike_lists_again_when_what_was_pending_has_finished(tmp_path, monkeypatch):
+    monkeypatch.setattr(fd, "candidates", lambda mode, query: ["real row"])
+    monkeypatch.setenv("OPTMUX_FIND_MARKER", str(tmp_path / "no-such-marker"))
+    fd.recall.configure(str(tmp_path), query="")
+    (tmp_path / "listed").write_text("!wait:tags\t0\t...\n")
+    assert fd.lookalike_items(str(tmp_path), "tags", "") == "real row\n"
+
+
+def test_back_from_the_history_find_picks_up_in_the_same_source_on_the_query_picked(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(fd, "pick", lambda *a: seen.append(a) or 0)
+    d = tmp_path / "d"
+    d.mkdir()
+    monkeypatch.setattr(fd, "query_log_path", lambda: str(tmp_path / "q.json"))
+    monkeypatch.setattr(fd.recall.subprocess, "Popen", lambda *a, **k: None)
+    fd.recall.save(str(d), dict(client="c", box=[0, 0, 80, 24], title=" T ", panes=[], status_below=0))
+    fd.start_history(str(d), "%1", "grep", "foo", "foo")
+    (d / "chosen").write_text("bar")
+    assert fd.resume(str(d)) == 0
+    assert seen == [("%1", "grep", "bar", "foo")]
+    assert not d.exists()

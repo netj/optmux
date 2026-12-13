@@ -1134,8 +1134,10 @@ def lookalike_items(d, mode, query):
     """What the picker lists now: the rows it started with when they still are (a source fzf filters itself, or the
     same query), else the live source's answer to the query, made again."""
     config = recall.config(d)
-    if mode not in LIVE or query == config["query"]:
-        return Path(d, "listed").read_text()
+    listed = Path(d, "listed").read_text()
+    waited = "!wait:" in listed and not waiting_marker().exists()  # (it was still at work at the start, and has finished since)
+    if (mode not in LIVE or query == config["query"]) and not waited:
+        return listed
     return "".join(f"{r}\n" for r in candidates(mode, query))
 
 
