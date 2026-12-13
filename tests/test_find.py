@@ -941,9 +941,9 @@ def test_a_query_left_minutes_ago_is_no_longer_opened_on(repo, monkeypatch):
 
 
 def test_the_history_lookalike_leaves_a_live_list_unfiltered():
-    assert "--disabled" in fd.lookalike_argv(["fzf"], "grep", "x", 2, 5)
-    assert fd.lookalike_argv(["fzf"], "files", "x", 0, 3) == ["fzf", "--query=x", "--prompt=find files 1/3 > "]
-    assert "--disabled" in fd.lookalike_argv(["fzf"], "tags", "x", 0, 1, waiting=True)
+    assert "--disabled" in fd.lookalike_argv(["fzf"], "grep", "x", 2)
+    assert fd.lookalike_argv(["fzf"], "files", "x", 0) == ["fzf", "--query=x"]
+    assert "--disabled" in fd.lookalike_argv(["fzf"], "tags", "x", 0, waiting=True)
 
 
 def test_the_history_lookalike_lists_what_was_on_screen_without_listing_again(tmp_path, monkeypatch):
@@ -970,11 +970,3 @@ def test_a_lookalike_that_cannot_be_made_is_done_without(tmp_path, monkeypatch):
     fd.recall.configure(d, pane="%1", title=" T ", cols=78, rows=12)
     fd.recall.prepare(d, ["fzf"], lambda: "", ">")
     assert fd.recall.load(d)["panes"] == [] and made[-1][:3] == ("kill-pane", "-t", "%9")
-
-
-def test_the_prompt_names_the_source_and_counts_selected_over_matching():
-    assert fd.prompt("omni") == "find omni"
-    assert fd.counted_prompt("omni", 52) == "--prompt=find omni 1/52 > " and fd.counted_prompt("grep", 0) == "--prompt=find grep 0/0 > "
-    rows = ["a\t1\tfoo", "b\t1\tbar", "c\t1\tfoobar"]
-    assert fd.matching_count(rows, "", True) == 3 and fd.matching_count(rows, "foo", True) == 2
-    assert fd.matching_count(rows, "foo", False) == 3  # (a live source's list is already the answer)

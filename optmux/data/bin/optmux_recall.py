@@ -36,8 +36,8 @@ QUERY_LOG_USES = 50  # times kept per query (enough to count a busy week)
 HISTORY_ROWS = 12  # most rows the history popup takes
 HISTORY_STYLE = "bg=colour237"  # the history popup's own look, so it reads as something on top, not the picker
 HISTORY_FZF_COLORS = "bg:237,bg+:239"
-HISTORY_META_WIDTH = 9  # (+ the tab, shown as one column, + fzf's 2-column gutter = the width of HISTORY_PROMPT)
-HISTORY_PROMPT = "history >".ljust(HISTORY_META_WIDTH + 3)
+HISTORY_META_WIDTH = 7  # `now ×50`; (+ the tab, shown as one column, + fzf's 2-column gutter = the width of HISTORY_PROMPT)
+HISTORY_PROMPT = "history > "  # the queries start under what you type
 
 
 def is_stale(at, env):

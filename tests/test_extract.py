@@ -689,7 +689,7 @@ def test_the_history_rows_say_when_and_how_often_without_repeating_a_query():
 
 
 def test_the_history_rows_line_up_with_the_prompt():
-    log = {"bash": [100 * 86400] * 120, "x": [1]}
+    log = {"bash": [100 * 86400] * 50, "x": [1]}
     rows = pt.recall.history_rows(log, now=100 * 86400 + 5, extra=["old"])
     for row in rows:
         meta, query = row.split("\t", 1)

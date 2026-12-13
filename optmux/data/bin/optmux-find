@@ -1068,31 +1068,6 @@ def remember_query(path, query):
 
 # ---- the picker ----------------------------------------------------------------------------------------
 
-def prompt(mode):
-    """The prompt's fixed part: `find omni`."""
-    return f"find {mode}"
-
-
-# fzf keeps the prompt's counts current: `selected/matching`, the item under the cursor counting as selected when
-# there is one (Enter opens it), from fzf's own $FZF_MATCH_COUNT. As in eXtract.
-PROMPT_COUNTS = ("result:transform-prompt(m=$FZF_MATCH_COUNT; s=0; [ $m -gt 0 ] && s=1; "
-                 "printf '%s %s/%s > ' \"$OPTMUX_FIND_PROMPT\" $s $m)")
-
-
-def counted_prompt(mode, matching):
-    """fzf's --prompt as it will read once it has counted, so it never flashes `0/0` first; PROMPT_COUNTS keeps it
-    current from there."""
-    return f"--prompt={prompt(mode)} {min(matching, 1)}/{matching} > "
-
-
-def matching_count(rows, query, filtered=True):
-    """How many of the rows fzf will show for the query (`filtered`: fzf matches it itself, not so for live sources)."""
-    if query and filtered and rows:
-        return len(run("fzf", "--ansi", "--filter", query, "--delimiter=\t", "--with-nth=3", "--tiebreak=index",
-                       input="\n".join(rows) + "\n").stdout.splitlines())
-    return len(rows)
-
-
 def header(mode):
     tabs = "  ".join(f"[{m} {MODE_KEYS[m].replace('ctrl-', 'C-')}]" if m == mode else f"{m} {MODE_KEYS[m].replace('ctrl-', 'C-')}"
                      for m in MODES)
@@ -1147,12 +1122,12 @@ def self_argv(*args):
     return [sys.executable, os.path.abspath(__file__), *args]
 
 
-def lookalike_argv(look, mode, query, pos, matching, waiting=False):
+def lookalike_argv(look, mode, query, pos, waiting=False):
     """The picker's fzf as it is right now, to show and not to use: how it looks (`look`), the query typed and the
     cursor. A live source's list is already the answer to the query, and a list still `waiting` has its search off:
     fzf does not filter either."""
     return [*look, *(["--disabled"] if mode in LIVE or waiting else []), f"--query={query}",
-            *([f"--bind=load:pos({pos})+unbind(load)"] if pos else []), counted_prompt(mode, matching)]
+            *([f"--bind=load:pos({pos})+unbind(load)"] if pos else [])]
 
 
 def lookalike_items(d, mode, query):
@@ -1164,24 +1139,22 @@ def lookalike_items(d, mode, query):
     return "".join(f"{r}\n" for r in candidates(mode, query))
 
 
-def prepare_history(d, query, pos, matching):
+def prepare_history(d, query, pos):
     config = recall.config(d)
     mode = config["mode"]
-    argv = ["env", f"OPTMUX_FIND_PROMPT={prompt(mode)}",
-            *lookalike_argv(config["look"], mode, query, pos, matching, waiting=waiting_marker().exists())]
-    recall.prepare(d, argv, lambda: lookalike_items(d, mode, query), prompt(mode))  # (what shows of the prompt once the lookalike is up)
+    argv = lookalike_argv(config["look"], mode, query, pos, waiting=waiting_marker().exists())
+    recall.prepare(d, argv, lambda: lookalike_items(d, mode, query), f"{mode} >")
 
 
 def prepare_history_from_fzf(d):
-    """`--prepare-history D`, run by fzf on C-r with its query, cursor position and match count in the environment."""
-    num = lambda name: int(os.environ.get(name) or 0)
-    prepare_history(d, os.environ.get("FZF_QUERY", ""), num("FZF_POS"), num("FZF_MATCH_COUNT"))
+    """`--prepare-history D`, run by fzf on C-r with its query and cursor position in the environment."""
+    prepare_history(d, os.environ.get("FZF_QUERY", ""), int(os.environ.get("FZF_POS") or 0))
 
 
 def start_history(d, pane, mode, query, logged):
     """C-r, after fzf has left. (The lookalike was made while fzf was still up; if not, it is made now.)"""
     if not recall.prepared(d):
-        prepare_history(d, query, 0, 0)
+        prepare_history(d, query, 0)
     return recall.hand_off(d, self_argv("--resume"), query, query_log_path(), keep=dict(pane=pane, mode=mode, logged=logged))
 
 
@@ -1261,7 +1234,7 @@ def run_pick(pane, start_mode, start_query, logged, d):
         compact = mode == "grep" and preview_showing()
         look = ["fzf", "--ansi", "--no-hscroll", "--delimiter=\t",  # (no scrolling the row to show a match: the name stays in view)
                 "--with-nth=3" if compact or mode != "grep" else "--with-nth=3..4", "--no-sort" if mode in LIVE else "--tiebreak=index",
-                "--no-info", f"--bind={PROMPT_COUNTS}", f"--header={header(mode)}"]
+                f"--prompt={mode} > ", f"--header={header(mode)}"]
         if preview_enabled():  # beside the list, the file at the line; C-/ toggles it
             look += preview_args(me, mode, compact)
         fzf = [*look, "--print-query", f"--query={query}",
@@ -1276,7 +1249,6 @@ def run_pick(pane, start_mode, start_query, logged, d):
                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
         rows = candidates(mode, query)
         pos = cursor_position(rows, query, entry, filtered=mode not in LIVE)
-        fzf.append(counted_prompt(mode, matching_count(rows, query, filtered=mode not in LIVE)))
         # The list goes in on stdin for every source. Once loaded, move the cursor and stop watching `load`
         # (later changes, from typing, are not ours to steer). The live sources (grep, omni): fzf matches nothing itself and each
         # keystroke re-runs the search, debounced by the sleep (fzf kills a pending reload on the next key).
@@ -1296,8 +1268,7 @@ def run_pick(pane, start_mode, start_query, logged, d):
                 f"{shlex.quote(sys.executable)} {shlex.quote(me)} --poll {mode} || true)"]
         stdin = "\n".join(rows) + "\n"
         Path(d, "listed").write_text(stdin)  # (what C-r's lookalike lists)
-        proc = subprocess.run(fzf, input=stdin, stdout=subprocess.PIPE, text=True,
-                              env={**os.environ, "OPTMUX_FIND_PROMPT": prompt(mode)})
+        proc = subprocess.run(fzf, input=stdin, stdout=subprocess.PIPE, text=True)
         waiting_marker().unlink(missing_ok=True)
         if proc.returncode not in (0, 1, 130):
             input(f"[optmux-find] fzf exited with status {proc.returncode}. Press Return/Enter to dismiss...")
