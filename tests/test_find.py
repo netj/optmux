@@ -974,4 +974,5 @@ def test_a_lookalike_that_cannot_be_made_is_done_without(tmp_path, monkeypatch):
 
 def test_every_sources_prompt_is_as_wide_as_the_history_prompt():
     assert {len(fd.prompt(m)) for m in fd.MODES} == {len(fd.recall.HISTORY_PROMPT)}
-    assert fd.prompt("tags").startswith("tags >") and fd.prompt("lsp").startswith("lsp >")
+    assert {fd.prompt(m).index(">") for m in fd.MODES} == {len(fd.recall.HISTORY_PROMPT) - 2}  # (the arrow in one column)
+    assert fd.prompt("tags").startswith("tags ") and fd.prompt("lsp").endswith("> ")

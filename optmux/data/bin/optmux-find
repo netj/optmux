@@ -1069,9 +1069,9 @@ def remember_query(path, query):
 # ---- the picker ----------------------------------------------------------------------------------------
 
 def prompt(mode):
-    """`tags >` padded to the width of C-r's `history >`, so the query starts in the same column in every source and
-    under the history's."""
-    return f"{mode} >".ljust(len(recall.HISTORY_PROMPT))
+    """`tags     > `: padded before the `>` to the width of C-r's `history >`, so the arrow and the query start in the
+    same columns in every source, and under the history's."""
+    return f"{mode} ".ljust(len(recall.HISTORY_PROMPT) - 2) + "> "
 
 
 def header(mode):
@@ -1149,7 +1149,7 @@ def prepare_history(d, query, pos):
     config = recall.config(d)
     mode = config["mode"]
     argv = lookalike_argv(config["look"], mode, query, pos, waiting=waiting_marker().exists())
-    recall.prepare(d, argv, lambda: lookalike_items(d, mode, query), f"{mode} >")  # (what shows of the prompt once the lookalike is up)
+    recall.prepare(d, argv, lambda: lookalike_items(d, mode, query), prompt(mode).rstrip())  # (what shows of the prompt once the lookalike is up)
 
 
 def prepare_history_from_fzf(d):
