@@ -273,6 +273,37 @@ def test_a_detached_split_from_another_pane_leaves_the_focus_and_zoom(server):
     assert server.panes()[active]["active"] == "1" and server.zoomed()
 
 
+@pytest.mark.parametrize("command", ["exec true", "exit 3", "set -e; false"])
+def test_the_temp_file_is_removed_when_the_command_ends_its_shell(server, tmp_path, command):
+    temp = tmp_path / "it's t"
+    temp.write_text("x")
+    server.pane("--rm", str(temp), "--", command)
+    wait_for(lambda: not temp.exists())
+
+
+@pytest.mark.parametrize("option", ["--zoom=false", "--detached=no", "--quiet=1"])
+def test_a_switch_takes_no_value(server, option):
+    p = server.run(option, "--", "sleep 600")
+    assert p.returncode == 2 and "unknown option" in p.stderr and len(server.panes()) == 1
+
+
+def test_from_by_index_still_means_that_pane_after_the_split(server):
+    server.tmux("split-window", "-d", "-l", "5", "sleep 600")
+    server.tmux("resize-pane", "-Z", "-t", server.origin)
+    origin = server.origin
+    server.origin = ":." + server.show(origin, "#{pane_index}")
+    before = set(server.panes())
+    server.pane("--keep-zoom", "--", "sleep 600")
+    new, = set(server.panes()) - before
+    assert f"select-pane -Z -t '{origin}'" in server.show(new, "#{pane_start_command}").replace("\\", "")
+
+
+def test_a_held_open_command_may_use_the_wrappers_own_heredoc_word(server, tmp_path):
+    server.pane("--remain", "on-error", "--", f"cat >{tmp_path}/out <<EOC\nhi\nEOC\ntouch {tmp_path}/done")
+    wait_for(lambda: (tmp_path / "done").exists())
+    assert (tmp_path / "out").read_text() == "hi\n"
+
+
 def test_a_directory_that_is_not_there_is_an_error(server):
     p = server.run("--cwd", "/no/such/dir")
     assert p.returncode == 1 and "no such directory" in p.stderr and len(server.panes()) == 1

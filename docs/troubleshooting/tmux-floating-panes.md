@@ -49,9 +49,9 @@ tmux -S /tmp/x.sock new-pane -d 'date; sleep 2; date'
 sleep 4; tmux -S /tmp/x.sock list-panes   # → no server running
 ```
 
-**OPTMUX works around this**, so `float_window: true` is safe to use meanwhile:
+**OPTMUX works around this**, so `+float_window: true` is safe to use meanwhile:
 `optmux-pane`, which the generated binding runs, checks the zoom at press time and opens
-a window instead of a float while zoomed (in the background when `detached`), which
+a window instead of a float while zoomed (in the background when `+detached`), which
 leaves the layout and zoom alone just as well.
 
 Unzooming first and re-zooming afterwards — the obvious fix — does not work from

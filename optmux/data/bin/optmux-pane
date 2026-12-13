@@ -71,7 +71,8 @@ send_keys= typing= command_option= keys_option= print= quiet=
 files=() words=()
 while (( $# )); do
     case $1 in
-        --*=*) set -- "${1%%=*}" "${1#*=}" "${@:2}"; continue ;;
+        --from=*|--cwd=*|--remain=*|--rm=*|--send-keys=*|--command-option=*|--send-keys-option=*)
+            set -- "${1%%=*}" "${1#*=}" "${@:2}"; continue ;;
         --above|--below|--float|--window) place=${1#--} ;;
         --session-dir) session_dir=1 ;;
         --zoom) zoom=1 ;;
@@ -143,10 +144,11 @@ fi
 directory='#{pane_current_path}'
 [[ -n $session_dir ]] && directory='#{session_path}'
 info=$(t display-message -p -t "$pane" \
-         '#{window_zoomed_flag} #{window_panes} #{session_id}:#{window_id} #{P:#{?pane_active,#{pane_id},}}' \; \
+         '#{window_zoomed_flag} #{window_panes} #{session_id}:#{window_id} #{pane_id} #{P:#{?pane_active,#{pane_id},}}' \; \
          display-message -p -t "$pane" "$directory" 2>&1) || fail "$info"
-read -r zoomed panes window active <<<"$info"
-[[ $window == *:@* ]] || fail "no such pane: $pane"
+read -r zoomed panes window id active <<<"$info"
+[[ $window == *:@* && $id == %* ]] || fail "no such pane: $pane"
+pane=$id  # (an index or a relative target may mean another pane once this one is split)
 [[ -n $cwd && -z $session_dir ]] || cwd=${info#*$'\n'}
 where=()
 [[ -d $cwd ]] && where=(-c "$(arg "$(literal "$cwd")")")
@@ -159,6 +161,9 @@ elif (( ${#words[@]} > 1 )); then
     for word in "${words[@]}"; do command+="${command:+ }$(quote "$word")"; done
 fi
 if [[ -n $command ]]; then
+    after=
+    [[ -n $keep_zoom && $zoomed == 1 && $place =~ ^(above|below)$ ]] && after=1
+    (( ${#files[@]} )) && after=1
     # Hold the pane or window open after the command exits: on-error, to read what went wrong; always,
     # either way. A heredoc lets the command have any quoting without escaping.
     if [[ $remain != never ]]; then
@@ -168,7 +173,13 @@ if [[ -n $command ]]; then
         pause="bash -c \"${bell}echo; echo; read -p '[optmux] Exit status \$?. Press Return/Enter to dismiss...'\""
         if [[ $remain == always ]]; then then_=';'; else then_='||'; fi
         trimmed=${command%"${command##*[![:space:]]}"}
-        printf -v command '_script=$(cat <<'\''EOC'\''\n%s\nEOC\n)\n"$SHELL" -euc "$_script" %s %s' "$trimmed" "$then_" "$pause"
+        word=EOC  # (a word no line of the command is)
+        while [[ $'\n'$trimmed$'\n' == *$'\n'"$word"$'\n'* ]]; do word+=_; done
+        printf -v command '_script=$(cat <<'\''%s'\''\n%s\n%s\n)\n"$SHELL" -euc "$_script" %s %s' \
+            "$word" "$trimmed" "$word" "$then_" "$pause"
+    elif [[ -n $after ]]; then
+        # in a shell of its own, so that an `exec` or `exit` of the command's does not skip what comes after
+        command="\"\$SHELL\" -c $(quote "$command")"
     fi
     # (each on a line of its own: the command may end in a comment, `&` or a heredoc)
     if (( ${#files[@]} )); then
