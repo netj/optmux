@@ -139,7 +139,7 @@ DEFAULT_MENUS = {
         _item(
             "Vertical Split",
             "'#{?#{!:#{pane_floating_flag}},Vertical Split,}'", "'v'",
-            "{%s}" % actions.split_if_fits("split-window -v -b", "split-window -f -v -b"),
+            "{%s}" % actions.pane_parts(["--session-dir"])[0],
         ),
         _item(
             "Split Top, Full Width",
@@ -149,7 +149,7 @@ DEFAULT_MENUS = {
         _item(
             "Split Below",
             "'#{?#{!:#{pane_floating_flag}},Split Below,}'", "'_'",
-            "{%s}" % actions.split_if_fits("split-window -v", "split-window -f -v"),
+            "{%s}" % actions.pane_parts(["--below", "--session-dir"])[0],
         ),
         _sep(),
         _item(
@@ -206,7 +206,7 @@ def _item_command(entry, label):
     opts = dict(entry)
     if "new_window" not in opts and "float_window" not in opts:
         opts["new_window"] = True
-    parts = actions.build_action_parts(opts, label)
+    parts = actions.build_action_parts(opts, label, menu=True)
     if parts is None:
         return None
     return "{ %s }" % " ; ".join(parts)

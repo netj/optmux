@@ -61,19 +61,18 @@ def test_render_context_unknown_default_name_warns_and_skips(capsys):
     assert "unknown default item 'Nope'" in err
 
 
+PANE = "run-shell '\"$OPTMUX_DIR/bin/optmux-pane\" --from \"#{pane_id}\" --quiet"
+
+
 def test_render_context_custom_item_with_command_opens_new_window():
     items = menu.render_context("pane", [{"key": "w", "title": "New Window"}])
-    assert items == "'New Window' 'w' { new-window -c '#{pane_current_path}' }"
+    assert items == "'New Window' 'w' { %s --window' }" % PANE
 
 
 def test_render_context_custom_item_with_shell_command():
-    # command: shares the shortcuts vocabulary, so it gets the same on-error
-    # remain_wrap heredoc a `command:` shortcut would (new_window defaults true).
+    # command: shares the shortcuts vocabulary (new_window defaults true)
     items = menu.render_context("pane", [{"key": "e", "title": "Edit", "command": "vim"}])
-    assert items.startswith("'Edit' 'e' { new-window -c '#{pane_current_path}' '")
-    assert "_script=$(cat <<" in items
-    assert "$SHELL" in items and "-euc" in items
-    assert items.endswith("}")
+    assert items == "'Edit' 'e' { %s --window --remain on-error -- vim' }" % PANE
 
 
 def test_render_context_custom_item_split_instead_of_window():
@@ -81,11 +80,13 @@ def test_render_context_custom_item_split_instead_of_window():
     items = menu.render_context(
         "pane", [{"key": "e", "title": "Edit", "command": "vim", "new_window": False}]
     )
-    assert items == (
-        "'Edit' 'e' { if-shell '\"$OPTMUX_DIR/bin/optmux-split-fits\" #{pane_id}' "
-        "{ split-window -v -b -c '#{pane_current_path}' 'vim' } "
-        "{ split-window -f -v -b -c '#{pane_current_path}' 'vim' } ; resize-pane -Z }"
-    )
+    assert items == "'Edit' 'e' { %s --zoom -- vim' }" % PANE
+
+
+def test_render_context_custom_item_with_hash_goes_through_an_option():
+    items = menu.render_context("pane", [{"key": "e", "command": "echo #{mouse_word}"}])
+    assert items.startswith("'e' 'e' { set-option -g @_optmux_command 'echo #{mouse_word}' ; run-shell ")
+    assert "--command-option @_optmux_command" in items
 
 
 def test_render_context_custom_item_float_window_no_spurious_warning(capsys):

@@ -50,7 +50,7 @@ items below.
 
 Workarounds, in order of preference:
 
-1. **`+float_window: true`** — a floating pane sits outside the layout, so opening and closing it never touches the zoom. Best fit for quick commands, and it works whatever state the window is in: because tmux 3.7b crashes if a float is created while the window is zoomed, the binding checks at press time and falls back to a background window in exactly that case, which leaves the zoom alone too. Requires tmux 3.7+; see [Troubleshooting floating panes](troubleshooting/tmux-floating-panes.md) for the details.
+1. **`+float_window: true`** — a floating pane sits outside the layout, so opening and closing it never touches the zoom. Best fit for quick commands, and it works whatever state the window is in: because tmux 3.7b crashes if a float is created while the window is zoomed, the binding checks at press time and falls back to a background window in exactly that case, which leaves the zoom alone too. Floating needs tmux 3.7+ (older versions get a window); see [Troubleshooting floating panes](troubleshooting/tmux-floating-panes.md) for the details.
 2. **`+new_window: true`** — always safe, at the cost of the command living in a separate window you may be surprised to find later.
 3. **`+remain: true`** — the pane never dies, so the zoom never drops; you dismiss it by hand. Note that each invocation leaves a pane behind, and once the window is full the split fails *and* the zoom is lost anyway.
 
@@ -62,7 +62,7 @@ way — this is the shared vocabulary compiled by `optmux/actions.py`:
 - **`+command:`** — shell command, run directly (default for a plain string value)
 - **`+send_keys:`** — sends the command to a fresh shell instead of running it directly (supports shell expansion; one line at a time)
 - **`+tmux:`** — a raw tmux command, run as-is (bypasses everything below)
-- **`+new_window: true`** — opens in a new window instead of a split
+- **`+new_window: true`** — opens in a new window instead of a split, right after the current one
 - **`+float_window: true`** — opens in a floating pane (tmux 3.7+) — see [detached shortcuts](#detached-shortcuts) above
 - **`+zoom: false`** — disables auto-zoom on splits (default: true)
 - **`+detached: true`** — runs it without stealing focus, and holds it open on failure (see [`+remain`](#detached-shortcuts))

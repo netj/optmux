@@ -1024,12 +1024,9 @@ def after_zoom(command):
 
 
 def split_pane(pane, command):
-    """Run `command` in a new zoomed pane above `pane`, as the other C-M-* splits do: above, or across the window
-    edge when out of room."""
-    fits = run(os.path.join(os.environ["OPTMUX_DIR"], "bin", "optmux-split-fits"), pane).returncode == 0
-    new = tmux("split-window", "-P", "-F", "#{pane_id}", *([] if fits else ["-f"]), "-v", "-b", "-c", os.getcwd(),
-               "-t", pane, command, capture_output=True, text=True).stdout.strip()
-    tmux("resize-pane", "-Z", "-t", new)
+    """Run `command` in a new zoomed pane above `pane`, placed by optmux-pane as the other C-M-* splits are."""
+    opener = os.path.join(os.path.dirname(os.path.abspath(__file__)), "optmux-pane")
+    subprocess.run([opener, "--quiet", "--from", pane, "--zoom", "--cwd", os.getcwd(), "--", command], check=False)
 
 
 def open_in_split(pane, path, line):

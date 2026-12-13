@@ -765,20 +765,11 @@ def edit(pane, chosen, mode):
             f.write(text + "\n")
         temp = f.name
         targets = [(temp, None, None)]
-    command = shlex.join(editor_argv(os.environ.get("EDITOR"), targets)) + (f"; rm -f {shlex.quote(temp)}" if temp else "")
-    # the editor is zoomed (-Z); when the window was zoomed on this pane already, quitting the editor hands the zoom back to it
-    if tmux("display-message", "-p", "-t", pane, "#{window_zoomed_flag}", capture_output=True, text=True).stdout.strip() == "1":
-        command += f"; tmux select-pane -Z -t {shlex.quote(pane)}"
-    tmux("split-window", "-Z", *split_flags(pane), "-t", pane, "-c", cwd.replace("#", "##"), command)
+    opener = os.path.join(os.path.dirname(os.path.abspath(__file__)), "optmux-pane")
+    # the editor is zoomed; when the window was zoomed on this pane already, quitting it hands the zoom back
+    subprocess.run([opener, "--quiet", "--from", pane, "--zoom", "--keep-zoom", "--cwd", cwd, *(["--rm", temp] if temp else []),
+                    "--", shlex.join(editor_argv(os.environ.get("EDITOR"), targets))], check=False)
     return 0
-
-
-def split_flags(pane):
-    """Open above, as optmux's other shortcuts do (the pane keeps its bottom edge), across the window's edge
-    (-f) when the pane is too short to halve."""
-    fits = os.path.join(os.path.dirname(os.path.abspath(__file__)), "optmux-split-fits")
-    ok = subprocess.run([fits, pane], capture_output=True).returncode == 0
-    return ["-v", "-b"] if ok else ["-f", "-v", "-b"]
 
 
 # Top-level domains a bare name like docs.python.org is taken to end in, only when no such file exists. Deliberately

@@ -74,18 +74,11 @@ def test_shortcuts_with_various_types(tmp_path, sample_optmux_config):
     """Config with mixed shortcut types generates valid conf."""
     generate_tmux_conf_files(tmp_path, sample_optmux_config)
     content = (tmp_path / "tmux.optmux-shortcuts.conf").read_text()
-    # C-M-s: empty split with zoom
-    assert "bind -n C-M-s if-shell" in content and "split-window -v -b" in content
-    assert content.count("resize-pane -Z") == 2  # C-M-s and C-M-g
-    # C-M-g: command string with zoom
-    assert "'lazygit'" in content
-    # C-M-e: new_window command with remain_wrap (heredoc)
-    assert "bind -n C-M-e new-window" in content
-    assert "'vim README.md'" in content or "vim README.md\n" in content  # in heredoc
-    assert "_script=$(cat <<" in content  # remain_wrap for new_window
-    # E: send_keys without zoom
-    assert "bind E" in content
-    assert "send-keys" in content and "'vim .'" in content
+    pane = "run-shell '\"$OPTMUX_DIR/bin/optmux-pane\" --from \"#{pane_id}\" --quiet"
+    assert f"bind -n C-M-s {pane} --zoom'\n" in content
+    assert f"bind -n C-M-g {pane} --zoom -- lazygit'\n" in content
+    assert f"""bind -n C-M-e {pane} --window --remain on-error -- "vim README.md"'\n""" in content
+    assert f"""bind E {pane} --send-keys="vim ."'\n""" in content
 
 
 def test_custom_tips_file_written_and_removed(tmp_path):
