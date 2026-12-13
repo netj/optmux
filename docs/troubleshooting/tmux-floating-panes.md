@@ -13,8 +13,8 @@ C-M-a:
   float_window: true
 ```
 
-Requires **tmux 3.7 or newer**. On older tmux the generated `new-pane` command does
-not exist and the binding fails to load.
+Floating panes need **tmux 3.7 or newer**. On older tmux, the shortcut opens a window
+instead.
 
 ## Known problems in tmux 3.7b
 
@@ -49,13 +49,10 @@ tmux -S /tmp/x.sock new-pane -d 'date; sleep 2; date'
 sleep 4; tmux -S /tmp/x.sock list-panes   # → no server running
 ```
 
-**OPTMUX works around this**, so `float_window: true` is safe to use meanwhile: the
-generated binding checks the zoom at press time and opens a background window instead
-of a float while zoomed, which leaves the layout and zoom alone just as well.
-
-```tmux
-bind -n C-M-a if -F '#{window_zoomed_flag}' { new-window -d ... } { new-pane -d ... }
-```
+**OPTMUX works around this**, so `float_window: true` is safe to use meanwhile:
+`optmux-pane`, which the generated binding runs, checks the zoom at press time and opens
+a window instead of a float while zoomed (in the background when `detached`), which
+leaves the layout and zoom alone just as well.
 
 Unzooming first and re-zooming afterwards — the obvious fix — does not work from
 inside one binding: tmux applies the unzoom only once the whole command list has run,

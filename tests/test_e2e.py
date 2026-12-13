@@ -76,6 +76,8 @@ def tmux_env(e2e_yaml):
         shutil.copy2(data_dir / "plugins-update.sh", setup_script)
         setup_script.chmod(0o755)
 
+    shutil.copytree(data_dir / "bin", optmux_dir / "bin")  # the bindings run these
+
     # Generate config
     bundled = load_bundled_defaults()
     with open(yaml_path) as f:

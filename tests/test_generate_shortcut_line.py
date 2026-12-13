@@ -1,4 +1,19 @@
+import shlex
+
 from optmux.cli import generate_shortcut_line
+
+
+def opened(line):
+    """The optmux-pane arguments (after --from) a bind line runs: what tmux, then the shell, make of it."""
+    quoted = line.rstrip("\n").split("run-shell ", 1)[1]
+    assert quoted.startswith("'") and quoted.endswith("'")
+    words = shlex.split(quoted[1:-1].replace("'\\''", "'"))
+    assert words[:4] == ["$OPTMUX_DIR/bin/optmux-pane", "--from", "#{pane_id}", "--quiet"]
+    return words[4:]
+
+
+def args(key, value):
+    return opened(generate_shortcut_line(key, value))
 
 
 def test_ctrl_meta_uses_bind_n():
@@ -13,159 +28,64 @@ def test_regular_key_uses_bind():
 
 
 def test_command_string():
-    line = generate_shortcut_line("C-M-g", "lazygit")
-    assert "'lazygit'" in line
-    assert "resize-pane -Z" in line
+    assert args("C-M-g", "lazygit") == ["--zoom", "--", "lazygit"]
 
 
 def test_command_dict():
-    line = generate_shortcut_line("C-M-e", {"command": "vim"})
-    assert "'vim'" in line
-    assert "split-window -v" in line
-    assert "resize-pane -Z" in line
+    assert args("C-M-e", {"command": "vim"}) == ["--zoom", "--", "vim"]
 
 
 def test_new_window():
-    line = generate_shortcut_line("C-M-c", {"command": "wtcode", "new_window": True})
-    assert "new-window" in line
-    assert "split-window" not in line
-    # new_window should NOT get resize-pane -Z
-    assert "resize-pane -Z" not in line
-    # new_window SHOULD get remain_wrap (heredoc + pause on error)
-    assert "_script=$(cat <<" in line
-    assert "$SHELL" in line and "-euc" in line
-    assert "||" in line and "read -p" in line
+    # no zoom for a window; it is held open on error
+    assert args("C-M-c", {"command": "wtcode", "new_window": True}) == ["--window", "--remain", "on-error", "--", "wtcode"]
 
 
 def test_send_keys():
-    line = generate_shortcut_line("E", {"send_keys": "vim ."})
-    assert "send-keys 'vim .'" in line
-    assert "Enter" in line
+    assert args("E", {"send_keys": "vim ."}) == ["--zoom", "--send-keys=vim ."]
 
 
 def test_zoom_false():
-    line = generate_shortcut_line("E", {"send_keys": "vim", "zoom": False})
-    assert "resize-pane -Z" not in line
-
-
-def test_zoom_default_true():
-    line = generate_shortcut_line("C-M-g", "lazygit")
-    assert "resize-pane -Z" in line
+    assert args("E", {"send_keys": "vim", "zoom": False}) == ["--send-keys=vim"]
 
 
 def test_empty_string_split():
-    line = generate_shortcut_line("C-M-s", "")
-    assert "split-window -v" in line
-    assert "#{pane_current_path}" in line
-    assert "resize-pane -Z" in line
+    assert args("C-M-s", "") == ["--zoom"]
 
 
-def test_single_quote_escaping():
-    line = generate_shortcut_line("C-M-x", "echo 'hello'")
-    assert "'echo '\\''hello'\\'''" in line
+def test_quoting_and_formats():
+    assert args("C-M-x", "echo 'hello'") == ["--zoom", "--", "echo 'hello'"]
+    # run-shell expands formats, so `#` is doubled (but not before `[`)
+    assert args("C-M-x", "echo '#{x}' ##[y]")[-1] == "echo '##{x}' ##[y]"
 
 
 def test_detached_split():
-    # default remain: on-error → wrap cmd in heredoc; pause with read on failure.
-    # split with -d (focus stays on origin, no last-pane needed, no flicker).
-    # zoom captured in @_optmux_zoom (also true when window has only one pane).
-    line = generate_shortcut_line("C-M-b", {"command": "htop", "detached": True})
-    assert "split-window -v -d" in line
-    assert "_script=$(cat <<" in line
-    assert "$SHELL" in line and "-euc" in line
-    assert "||" in line and "read -p" in line
-    assert "last-pane" not in line
-    assert "set-option -F @_optmux_zoom" in line
-    assert "#{window_panes},1" in line
-    assert "if -F '#{@_optmux_zoom}' 'resize-pane -Z'" in line
-
-
-def test_detached_pause_rings_bell():
-    # the pause happens out of sight (behind the restored zoom, or in a background
-    # window) → BEL flags it in the status line; a clean exit closes silently
-    line = generate_shortcut_line("C-M-b", {"command": "htop", "detached": True})
-    # single quotes are escaped for the surrounding tmux '...' argument
-    assert """|| bash -c "printf '\\''\\a'\\''; echo;""" in line
-
-
-def test_non_detached_window_pause_does_not_ring_bell():
-    # the window is in front of the user already
-    line = generate_shortcut_line("C-M-c", {"command": "wtcode", "new_window": True})
-    assert "read -p" in line
-    assert "\\a" not in line
+    assert args("C-M-b", {"command": "htop", "detached": True}) == ["--zoom", "--detached", "--remain", "on-error", "--", "htop"]
 
 
 def test_detached_split_no_zoom():
-    line = generate_shortcut_line("C-M-b", {"command": "htop", "detached": True, "zoom": False})
-    assert "split-window -v -d" in line
-    assert "_script=$(cat <<" in line
-    assert "last-pane" not in line
-    assert "@_optmux_zoom" not in line
-    assert "resize-pane -Z" not in line
+    assert args("C-M-b", {"command": "htop", "detached": True, "zoom": False}) == ["--detached", "--remain", "on-error", "--", "htop"]
 
 
 def test_detached_split_send_keys():
-    # send_keys + detached pane: real send-keys to the newly created pane (:.+)
-    line = generate_shortcut_line("C-M-b", {"send_keys": "make test", "detached": True})
-    assert "split-window -v -d" in line
-    assert "send-keys -t :.+ 'make test' Enter" in line
-    assert "_script=$(cat <<" not in line  # no command-style heredoc wrap
-    assert "last-pane" not in line
+    # typed into the new pane, so no wrapper around a command
+    assert args("C-M-b", {"send_keys": "make test", "detached": True}) == ["--zoom", "--detached", "--send-keys=make test"]
 
 
-def test_detached_split_always_close():
-    line = generate_shortcut_line("C-M-b", {"command": "htop", "detached": True, "remain": False})
-    assert "split-window -v -d" in line
-    assert "_script=$(cat <<" not in line
-    assert "read -p" not in line
-    assert "last-pane" not in line
-
-
-def test_detached_split_always_open():
-    # remain: true → always pause (semicolon, not || )
-    line = generate_shortcut_line("C-M-b", {"command": "htop", "detached": True, "remain": True})
-    assert "split-window -v -d" in line
-    assert "_script=$(cat <<" in line
-    assert '"$_script" ;' in line
-    assert "read -p" in line
-    assert "last-pane" not in line
+def test_remain():
+    assert args("C-M-b", {"command": "htop", "detached": True, "remain": False}) == ["--zoom", "--detached", "--", "htop"]
+    assert "always" in args("C-M-b", {"command": "htop", "detached": True, "remain": True})
+    # a plain split closes with its command
+    assert args("C-M-b", {"command": "htop", "remain": True}) == ["--zoom", "--", "htop"]
 
 
 def test_float_window():
-    # a floating pane is outside the layout: no split, no zoom bookkeeping at all.
-    # while zoomed it falls back to a background window, since tmux 3.7b segfaults
-    # when a float created in a zoomed window later closes
-    line = generate_shortcut_line("C-M-b", {"command": "htop", "float_window": True, "detached": True})
-    assert line.startswith("bind -n C-M-b if -F '#{window_zoomed_flag}' {")
-    assert "new-pane -d -c '#{pane_current_path}'" in line
-    assert "new-window -d -c '#{pane_current_path}'" in line
-    assert "split-window" not in line
-    assert "_script=$(cat <<" in line
-    assert "@_optmux_zoom" not in line
-    assert "resize-pane -Z" not in line
-
-
-def test_float_window_not_detached():
-    # focus moves to the float; still held open on error since it is a new pane
-    line = generate_shortcut_line("C-M-b", {"command": "htop", "float_window": True})
-    assert "{ new-pane -c '#{pane_current_path}'" in line
-    assert "{ new-window -c '#{pane_current_path}'" in line
-    assert "new-pane -d" not in line and "new-window -d" not in line
-    assert "read -p" in line
-    assert "\\a" not in line  # only detached shortcuts ring
-
-
-def test_float_window_fallback_runs_the_same_command():
-    # both branches must carry the user's command, not just the float one
-    line = generate_shortcut_line("C-M-b", {"command": "htop", "float_window": True, "detached": True})
-    assert line.count("htop") == 2
-    zoomed_branch, float_branch = line.split("{ new-pane")[0], line.split("{ new-pane")[1]
-    assert "htop" in zoomed_branch and "htop" in float_branch
+    assert args("C-M-b", {"command": "htop", "float_window": True, "detached": True}) == [
+        "--float", "--detached", "--remain", "on-error", "--", "htop"]
+    assert args("C-M-b", {"command": "htop", "float_window": True}) == ["--float", "--remain", "on-error", "--", "htop"]
 
 
 def test_float_window_send_keys_rejected(capsys):
-    # no target names a floating pane, and creating one focused (so untargeted
-    # send-keys would reach it) silently degrades to a split in a zoomed window
+    # no target names a floating pane
     result = generate_shortcut_line("C-M-b", {"send_keys": "make test", "float_window": True})
     assert result is None
     err = capsys.readouterr().err
@@ -173,36 +93,16 @@ def test_float_window_send_keys_rejected(capsys):
 
 
 def test_float_window_wins_over_new_window(capsys):
-    line = generate_shortcut_line("C-M-b", {"command": "htop", "float_window": True, "new_window": True})
-    assert "new-pane" in line  # floats, rather than opening a window outright
-    assert line.startswith("bind -n C-M-b if -F '#{window_zoomed_flag}' {")
+    assert args("C-M-b", {"command": "htop", "float_window": True, "new_window": True})[0] == "--float"
     err = capsys.readouterr().err
     assert "mutually exclusive" in err and "C-M-b" in err
 
 
 def test_detached_window():
-    line = generate_shortcut_line("C-M-b", {"command": "htop", "new_window": True, "detached": True})
-    assert "new-window -d" in line
-    assert "_script=$(cat <<" in line
-    assert "||" in line and "read -p" in line
-    assert "split-window" not in line
-    assert "resize-pane -Z" not in line
-
-
-def test_detached_window_always_open():
-    line = generate_shortcut_line("C-M-m", {"command": "uvx marimo edit", "new_window": True, "detached": True, "remain": True})
-    assert "new-window -d" in line
-    assert "_script=$(cat <<" in line
-    assert '"$_script" ;' in line
-    assert "send-keys" not in line
-
-
-def test_detached_window_send_keys():
-    # send_keys + detached + new_window: real send-keys targeted at :{end}
-    line = generate_shortcut_line("C-M-d", {"send_keys": "echo hi", "new_window": True, "detached": True})
-    assert "new-window -d" in line
-    assert "send-keys -t :$ 'echo hi' Enter" in line
-    assert "_script=$(cat <<" not in line
+    assert args("C-M-b", {"command": "htop", "new_window": True, "detached": True}) == [
+        "--window", "--detached", "--remain", "on-error", "--", "htop"]
+    assert args("C-M-d", {"send_keys": "echo hi", "new_window": True, "detached": True}) == [
+        "--window", "--detached", "--send-keys=echo hi"]
 
 
 def test_invalid_value_type():
@@ -232,13 +132,8 @@ def test_tip_only_returns_none():
 
 
 def test_tip_field_ignored_in_bind():
-    line = generate_shortcut_line("C-M-g", {"command": "lazygit", "tip": "git UI"})
-    assert "'lazygit'" in line
-    assert "tip" not in line
+    assert args("C-M-g", {"command": "lazygit", "tip": "git UI"}) == ["--zoom", "--", "lazygit"]
 
 
 def test_empty_command_with_tip():
-    line = generate_shortcut_line("C-M-s", {"command": "", "tip": "shell"})
-    assert "split-window -v" in line
-    assert "resize-pane -Z" in line
-    assert "''" not in line
+    assert args("C-M-s", {"command": "", "tip": "shell"}) == ["--zoom"]

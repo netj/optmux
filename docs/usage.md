@@ -89,6 +89,37 @@ optmux [DIR | YAML] tmux ARGS...
 
 Runs `tmux ARGS...` directly against this project's isolated tmux server — no tmuxp bootstrapping, no session creation. Useful for one-off inspection or scripting without hand-rolling the `-S <sock>` path yourself, e.g. `optmux . tmux ls` or `optmux . tmux kill-server`.
 
+### Opening panes from scripts
+
+```bash
+optmux-pane [--above|--below|--float|--window] [options] [-- COMMAND...]
+```
+
+Opens a pane the way OPTMUX's shortcuts do: a split above the current pane (across the window's edge when that pane is too short to halve), in its directory. It is on the `PATH` inside OPTMUX, for your own scripts and tools.
+
+| Option | Effect |
+|---|---|
+| `--below`, `--float`, `--window` | split below instead; a floating pane (a window while the window is zoomed, or before tmux 3.7); a window right after the current one |
+| `--from PANE` | open from this pane instead of `$TMUX_PANE` |
+| `--cwd DIR`, `--session-dir` | start in DIR, or the session's directory, instead of the pane's |
+| `--zoom` | zoom the new split; with `--detached`, keep the original pane zoomed |
+| `--keep-zoom` | if the window was zoomed, zoom the original pane again when the command ends |
+| `--detached` | leave the focus where it is |
+| `--remain on-error\|always` | keep the pane up after the command until you press Return |
+| `--rm FILE` | remove FILE after the command, or if the pane cannot be opened |
+| `--send-keys TEXT` | type TEXT into the new pane, a line at a time |
+| `--print` | print the new pane's id |
+| `--quiet` | on failure, show why in the status line and exit 0, for use in tmux bindings |
+
+One COMMAND word is a shell command line, several are the words of one, and none opens a shell. It exits 1 with the reason on stderr when it cannot open the pane. For example:
+
+```bash
+pane=$(optmux-pane --detached --print -- npm run dev)
+tmux capture-pane -p -t "$pane"
+```
+
+`tmux` currently drops the zoom when any pane closes, so `--keep-zoom`, and `--zoom` with `--detached`, do not hold past the new pane's end.
+
 ### Running a command with OPTMUX's settings
 
 ```bash

@@ -555,20 +555,24 @@ def test_edit_plan_files_that_exist_else_the_text(tmp_path):
     assert pt.edit_plan(["  #234"], "lines", str(tmp_path)) == ([], "#234", None)
 
 
-def test_edit_opens_a_split_in_the_pane_directory_and_removes_its_temp_file(monkeypatch, tmp_path):
+def fake_edit(monkeypatch, tmp_path):
     calls = []
-    monkeypatch.setattr(pt, "tmux", lambda *a, **k: calls.append(a) or type("R", (), {"stdout": f"{tmp_path}\n"})())
+    monkeypatch.setattr(pt, "tmux", lambda *a, **k: type("R", (), {"stdout": f"{tmp_path}\n"})())
+    monkeypatch.setattr(pt.subprocess, "run", lambda argv, **k: calls.append(argv))
     monkeypatch.setenv("EDITOR", "vim")
-    monkeypatch.setattr(pt, "split_flags", lambda pane: ["-v", "-b"])
+    return calls
+
+
+def test_edit_opens_the_editor_with_optmux_pane_and_has_it_remove_the_temp_file(monkeypatch, tmp_path):
+    calls = fake_edit(monkeypatch, tmp_path)
     (tmp_path / "a.py").write_text("x")
     assert pt.edit("%1", ["a.py:7"], "spans") == 0
-    assert calls[-1][:8] == ("split-window", "-Z", "-v", "-b", "-t", "%1", "-c", str(tmp_path))
-    assert calls[-1][8] == f"vim +7 {tmp_path}/a.py"
+    assert calls[-1][0].endswith("/optmux-pane")
+    assert calls[-1][1:] == ["--quiet", "--from", "%1", "--zoom", "--keep-zoom", "--cwd", str(tmp_path), "--", f"vim +7 {tmp_path}/a.py"]
     assert pt.edit("%1", ["echo $(rm -rf x)"], "spans") == 0
-    import shlex
-    words = shlex.split(calls[-1][8].split("; rm -f ")[0])
-    assert words[0] == "vim" and Path(words[1]).read_text() == "echo $(rm -rf x)\n" and calls[-1][8].endswith(shlex.quote(words[1]))
-    Path(words[1]).unlink()
+    temp = Path(calls[-1][calls[-1].index("--rm") + 1])
+    assert temp.read_text() == "echo $(rm -rf x)\n" and calls[-1][-1].endswith(str(temp))
+    temp.unlink()
 
 
 def test_open_command_by_kind(monkeypatch, tmp_path):
@@ -628,28 +632,6 @@ def test_labels_mention_edit_open_and_path_style(monkeypatch):
         monkeypatch.setattr(pt.shutil, "get_terminal_size", lambda columns=columns: os.terminal_size((columns, 30)))
         header = pt.labels("spans", "osc52", "relative")[0]
         assert "C-e" in header and "C-o" in header and "paths relative" in header
-
-
-def test_the_editor_opens_above_or_across_the_edge_when_the_pane_is_short(monkeypatch):
-    for code, flags in ((0, ["-v", "-b"]), (1, ["-f", "-v", "-b"])):
-        monkeypatch.setattr(pt.subprocess, "run", lambda *a, code=code, **k: type("R", (), {"returncode": code})())
-        assert pt.split_flags("%1") == flags
-
-
-def test_the_editor_is_zoomed_and_gives_the_zoom_back_when_the_window_was_zoomed(monkeypatch, tmp_path):
-    calls = []
-    def fake_tmux(*a, **k):
-        calls.append(a)
-        return type("R", (), {"stdout": "1\n" if "#{window_zoomed_flag}" in a else f"{tmp_path}\n"})()
-    monkeypatch.setattr(pt, "tmux", fake_tmux)
-    monkeypatch.setattr(pt, "split_flags", lambda pane: ["-v", "-b"])
-    monkeypatch.setenv("EDITOR", "vim")
-    (tmp_path / "a.py").write_text("x")
-    pt.edit("%1", ["a.py"], "spans")
-    split = calls[-1]
-    assert split[1] == "-Z" and split[-1].endswith("; tmux select-pane -Z -t %1")
-
-
 
 
 def test_the_stoplist_covers_jump_to_bottom_and_new_messages():
