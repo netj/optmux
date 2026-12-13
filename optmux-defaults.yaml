@@ -314,7 +314,7 @@
     C-t C-t:
       +tip: last window
     C-t C-c:
-      +tip: new window
+      +tip: new window (right after this one)
     C-t C-d:
       +tip: detach
     C-t C-o:
@@ -325,6 +325,10 @@
       +tip: next window with bell
     C-t p:
       +tip: prev window with bell
+    C-t N/P:
+      +tip: move this window right / left, wrapping around the ends
+    C-t H/L:
+      +tip: move this window to the first / last place
     C-t w:
       +tip: list all windows (pick one to jump to)
     C-t z:
@@ -381,4 +385,22 @@
         +tmux: |
           display-popup -E -w 100% -h 60% -b rounded -T ' OPTMUX eXtract ' '"$OPTMUX_DIR/bin/optmux-extract"'
       - separator
+      # the same moves as prefix P/N/H/L (in tmux.conf), on the window that was right-clicked:
+      # select it first, since tmux counts :+1/:-1 from the current window, not the menu's
+      - +default: Swap Left
+        +key: P
+        +tmux: |
+          select-window -t "#{window_id}" ; if -F "#{window_start_flag}" { move-window -a -t ':$' } { swap-window -d -t :-1 }
+      - +default: Swap Right
+        +key: N
+        +tmux: |
+          select-window -t "#{window_id}" ; if -F "#{window_end_flag}" { move-window -b -t :^ } { swap-window -d -t :+1 }
+      - +key: H
+        +title: Move To First
+        +tmux: |
+          select-window -t "#{window_id}" ; move-window -b -t :^
+      - +key: L
+        +title: Move To Last
+        +tmux: |
+          select-window -t "#{window_id}" ; move-window -a -t ':$'
       - "*"
