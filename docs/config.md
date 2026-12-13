@@ -2,7 +2,7 @@
 
 Add an `+optmux:` section to configure shortcuts, plugins, menus, and tool settings. Put it in `~/.optmux.yaml` to apply it to every project (most settings are personal, and a session lasts for days or weeks), or in a project's own YAML, where it merges with yours. A project YAML is also a [tmuxp config](https://tmuxp.git-pull.com/configuration/), so it can additionally say which windows and panes to start with: see [As a shebang](usage.md#as-a-shebang).
 
-For ideas to copy, see [`transform.optmux.yaml`](../transform.optmux.yaml): options for tmux-fingers, tmux-yank, tmux-resurrect and claritmux, shortcut ideas, and tool settings, mostly commented out.
+For ideas to copy, see [`transform.optmux.yaml`](../transform.optmux.yaml): options for tmux-fingers, tmux-resurrect and claritmux, shortcut ideas, and tool settings, mostly commented out.
 
 A leading `+` marks a word OPTMUX defines (`+optmux:`, `+shortcuts:`, `+command:`); names you choose (a shortcut's key, a plugin, an environment variable, a language) stay bare. Everything outside `+optmux:` is plain tmuxp. The same sections work in `~/.optmux.yaml`.
 
