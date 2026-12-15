@@ -224,7 +224,7 @@ def short_hostname():
 def choose_with_fzf(projects, title="optmux pick", host=None):
     """Run fzf over the projects (already filtered by the query); returns the chosen target, or None when cancelled."""
     preview = (
-        f"tmux -S {{2}} list-windows -t {{3}} -F {shlex.quote(LIST_WINDOWS_FORMAT)} 2>/dev/null"
+        f"tmux -S {{2}} list-windows -t ={{3}}: -F {shlex.quote(LIST_WINDOWS_FORMAT)} 2>/dev/null"
         " || echo '(not running)'"
     )
     cmd = [
