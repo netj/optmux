@@ -59,12 +59,11 @@ def parse_project_name(yaml_path_str):
 
 
 def session_name_for(name):
-    """Turn a directory or user-given name into one TMUX can find again with -t.
+    """Name a session as TMUX up to 3.6 does: "." and ":" become "_".
 
-    In a -t target, "." and ":" separate panes and windows, a backslash is stored doubled,
-    and a leading "$", "@", "%" or "=" means an ID or an exact match.
+    Newer TMUX keeps them, but then reads them in a -t target as pane and window separators.
     """
-    return re.sub(r"[.:\\]", "_", name.lstrip(".$@%=")) or "optmux"
+    return name.replace(".", "_").replace(":", "_")
 
 
 KNOWN_OPTMUX_KEYS = {"shortcuts", "tmux_config", "menu", "plugins", "env", "git_config", "lazygit", "find", "icons"}
@@ -518,7 +517,8 @@ def resolve_paths(yaml_file):
     else:
         yaml_path = None
         name = Path.cwd().name
-        session_name = session_name_for(name)
+        # Leading dots are dropped rather than turned into "_", so ".dotfiles" stays "dotfiles"
+        session_name = session_name_for(name.lstrip("."))
         optmux_dir = Path.cwd() / ".optmux.d"
     tmux_dir = optmux_dir / "tmux"
     sock = str(tmux_dir / "tmux.sock")
