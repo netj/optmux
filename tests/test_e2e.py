@@ -355,7 +355,7 @@ def test_e2e_pane_menu_new_window_uses_clicked_pane_cwd(tmux_env, tmp_path):
 
         # Select the displayed menu item's accelerator, not its underlying command.
         os.write(master_fd, b"w")
-        deadline = time.monotonic() + 3
+        deadline = time.monotonic() + 10
         windows = []
         while time.monotonic() < deadline:
             output = subprocess.run(
@@ -369,8 +369,9 @@ def test_e2e_pane_menu_new_window_uses_clicked_pane_cwd(tmux_env, tmp_path):
                 capture_output=True,
                 text=True,
                 env=env,
-            ).stdout.strip()
+            ).stdout
             windows = [line.split("\t", 1) for line in output.splitlines() if line]
+            # (not stripped: a path not known yet leaves the line ending in its tab)
             # On Linux a fresh pane reports tmux's own cwd (from /proc) until its shell has started
             # in the requested directory, so wait for the path to settle, not just for the window.
             if len(windows) == 2 and any(
