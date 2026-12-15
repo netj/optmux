@@ -58,6 +58,15 @@ def parse_project_name(yaml_path_str):
     return name
 
 
+def session_name_for(name):
+    """Turn a directory or user-given name into one TMUX can find again with -t.
+
+    In a -t target, "." and ":" separate panes and windows, a backslash is stored doubled,
+    and a leading "$", "@", "%" or "=" means an ID or an exact match.
+    """
+    return re.sub(r"[.:\\]", "_", name.lstrip(".$@%=")) or "optmux"
+
+
 KNOWN_OPTMUX_KEYS = {"shortcuts", "tmux_config", "menu", "plugins", "env", "git_config", "lazygit", "find", "icons"}
 KNOWN_FIND_KEYS = {"lsp", "preview", "ignore_files", "ignore_tags", "ignore_spans", "known_files"}
 KNOWN_LSP_LANGUAGE_KEYS = {"extensions", "servers", "command", "install", "enabled", "open_first_file", "language_id"}
@@ -509,8 +518,7 @@ def resolve_paths(yaml_file):
     else:
         yaml_path = None
         name = Path.cwd().name
-        # Strip leading dots from session name - tmux has issues parsing them in targets
-        session_name = name.lstrip('.')
+        session_name = session_name_for(name)
         optmux_dir = Path.cwd() / ".optmux.d"
     tmux_dir = optmux_dir / "tmux"
     sock = str(tmux_dir / "tmux.sock")
@@ -968,7 +976,9 @@ def cmd_warp(resolved, args, original_cwd=None):
     # Resolve workdir relative to original cwd (before any chdir from DIR arg)
     workdir = os.path.realpath(os.path.join(original_cwd, workdir or "."))
     if warp_name is None:
-        warp_name = f"{main_session}//{Path(workdir).name}"
+        warp_name = f"{main_session}//{session_name_for(Path(workdir).name)}"
+    else:
+        warp_name = session_name_for(warp_name)
 
     outer_tmux = os.environ.get("TMUX")
     if outer_tmux:
