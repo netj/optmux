@@ -1,3 +1,4 @@
+import shutil
 import subprocess
 from unittest.mock import patch
 
@@ -219,3 +220,19 @@ def test_live_session_detected_and_listed_first(tmp_path, capsys):
         assert capsys.readouterr().out.count("\n") == 1
     finally:
         subprocess.run(["tmux", "-S", sock, "kill-server"], capture_output=True)
+
+
+def test_picker_preview_targets_the_exact_session_in_any_shell(tmp_path):
+    """fzf quotes {3}; a word starting with `=` would be path expansion in zsh, so the `=` is quoted."""
+    pick.record_project("dir", make_dir(tmp_path, "a"), "a", "/nope")
+    with patch.object(pick.subprocess, "run") as run:
+        run.return_value = subprocess.CompletedProcess([], 130, stdout="")
+        pick.choose_with_fzf(pick.pickable())
+    cmd = run.call_args[0][0]
+    preview = cmd[cmd.index("--preview") + 1]
+    assert "-t '='{3}:" in preview
+    zsh = shutil.which("zsh")
+    if zsh:
+        out = subprocess.run([zsh, "-c", "echo " + preview.split("list-windows ")[1].split(" -F")[0].replace("{3}", "'foo//bar'")],
+                             capture_output=True, text=True)
+        assert out.stdout.strip() == "-t =foo//bar:", out.stderr

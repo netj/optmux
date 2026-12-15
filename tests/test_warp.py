@@ -49,18 +49,18 @@ def _make_run_mock(main_session="myproject", main_exists=True, panes="",
 
         if "has-session" in cmd:
             target = cmd[cmd.index("-t") + 1] if "-t" in cmd else None
-            if target == main_session:
+            if target == f"={main_session}":
                 result.returncode = 0 if main_exists else 1
-            elif target == warp_session and warp_exists:
+            elif target == f"={warp_session}" and warp_exists:
                 result.returncode = 0
             else:
                 result.returncode = 1
         elif "list-panes" in cmd:
             target = cmd[cmd.index("-t") + 1] if "-t" in cmd else None
-            if target == main_session:
+            if target == f"={main_session}:":
                 result.stdout = panes
                 result.returncode = 0
-            elif target == warp_session:
+            elif target == f"={warp_session}:":
                 result.stdout = warp_panes
                 result.returncode = 0
             else:

@@ -66,6 +66,16 @@ def session_name_for(name):
     return name.replace(".", "_").replace(":", "_")
 
 
+def exact(name):
+    """A -t target for a session by exact name: bare `-t name` also matches by prefix and by glob."""
+    return f"={name}"
+
+
+def exact_in(name):
+    """Like exact(), for commands that parse -t as a window or pane target (set-hook, link-window): the trailing ":" says "this session"."""
+    return f"={name}:"
+
+
 KNOWN_OPTMUX_KEYS = {"shortcuts", "tmux_config", "menu", "plugins", "env", "git_config", "lazygit", "find", "icons"}
 KNOWN_FIND_KEYS = {"lsp", "preview", "ignore_files", "ignore_tags", "ignore_spans", "known_files"}
 KNOWN_LSP_LANGUAGE_KEYS = {"extensions", "servers", "command", "install", "enabled", "open_first_file", "language_id"}
@@ -791,9 +801,9 @@ def arm_first_attach_popup(tmux_cmd, tips_script, setup_script, session_name):
     popup = (
         f"{osc7} ; display-popup -E -w 90% -h 90% -b rounded -T ' optmux ' -d {shlex.quote(str(setup_script.parent))} "
         + shlex.quote(shell_cmd)
-        + f" ; set-hook -u -t {shlex.quote(session_name)} client-attached"
+        + f" ; set-hook -u -t {shlex.quote(exact_in(session_name))} client-attached"
     )
-    subprocess.run([*tmux_cmd, "set-hook", "-t", session_name, "client-attached", popup], check=True)
+    subprocess.run([*tmux_cmd, "set-hook", "-t", exact_in(session_name), "client-attached", popup], check=True)
 
 
 def cmd_stop(resolved):
@@ -804,7 +814,7 @@ def cmd_stop(resolved):
     session_name = resolved["session_name"]
 
     has_session = subprocess.run(
-        [*tmux, "has-session", "-t", session_name],
+        [*tmux, "has-session", "-t", exact(session_name)],
         capture_output=True,
     ).returncode == 0
 
@@ -812,7 +822,7 @@ def cmd_stop(resolved):
         print(f"optmux: session '{session_name}' is not running", file=sys.stderr)
         sys.exit(1)
 
-    subprocess.run([*tmux, "kill-session", "-t", session_name], check=True)
+    subprocess.run([*tmux, "kill-session", "-t", exact(session_name)], check=True)
     print(f"optmux: killed session '{session_name}'")
 
 
@@ -871,7 +881,7 @@ def cmd_start(resolved, remaining_args):
         outer_sock = outer_tmux.split(",")[0]
         if os.path.realpath(outer_sock) == os.path.realpath(sock):
             # Same server: switch to the main session (e.g., from a warp session)
-            os.execvp(tmux[0], [*tmux, "switch-client", "-t", session_name])
+            os.execvp(tmux[0], [*tmux, "switch-client", "-t", exact(session_name)])
             return
         print("optmux: nesting inside outer tmux session", file=sys.stderr)
         del os.environ["TMUX"]
@@ -892,33 +902,33 @@ def cmd_start(resolved, remaining_args):
 
     if yaml_path:
         has_session = subprocess.run(
-            [*tmux, "has-session", "-t", session_name],
+            [*tmux, "has-session", "-t", exact(session_name)],
             capture_output=True,
         ).returncode == 0
         if has_session:
             if env["config_changed"]:
                 _notify_config_changed(tmux)
-            os.execvp(tmux[0], [*tmux, "attach-session", "-t", session_name])
+            os.execvp(tmux[0], [*tmux, "attach-session", "-t", exact(session_name)])
         subprocess.run(
             ["tmuxp", "load", "--yes", "-d", "-S", sock, "-f", conf,
              yaml_file, *remaining_args],
             check=True,
         )
         arm_first_attach_popup(tmux, env["tips_script"], env["setup_script"], session_name)
-        os.execvp(tmux[0], [*tmux, "attach-session", "-t", session_name])
+        os.execvp(tmux[0], [*tmux, "attach-session", "-t", exact(session_name)])
     else:
         has_session = subprocess.run(
-            [*tmux, "has-session", "-t", session_name],
+            [*tmux, "has-session", "-t", exact(session_name)],
             capture_output=True,
         ).returncode == 0
         if has_session:
             if env["config_changed"]:
                 _notify_config_changed(tmux)
-            os.execvp(tmux[0], [*tmux, "attach-session", "-t", session_name])
+            os.execvp(tmux[0], [*tmux, "attach-session", "-t", exact(session_name)])
         else:
             subprocess.run([*tmux, "-f", conf, "new-session", "-d", "-s", session_name], check=True)
             arm_first_attach_popup(tmux, env["tips_script"], env["setup_script"], session_name)
-            os.execvp(tmux[0], [*tmux, "attach-session", "-t", session_name])
+            os.execvp(tmux[0], [*tmux, "attach-session", "-t", exact(session_name)])
 
 
 def _patch_warp_status(tmux, warp_name):
@@ -948,9 +958,9 @@ def _attach_or_switch(tmux_cmd, session_name, sock, outer_tmux, *, warp=False):
     if outer_tmux:
         outer_sock = outer_tmux.split(",")[0]
         if os.path.realpath(outer_sock) == os.path.realpath(sock):
-            os.execvp(tmux_cmd[0], [*tmux_cmd, "switch-client", "-t", session_name])
+            os.execvp(tmux_cmd[0], [*tmux_cmd, "switch-client", "-t", exact(session_name)])
             return
-    os.execvp(tmux_cmd[0], [*tmux_cmd, "attach-session", "-t", session_name])
+    os.execvp(tmux_cmd[0], [*tmux_cmd, "attach-session", "-t", exact(session_name)])
 
 
 def cmd_warp(resolved, args, original_cwd=None):
@@ -988,7 +998,7 @@ def cmd_warp(resolved, args, original_cwd=None):
             del os.environ["TMUX"]
 
     if subprocess.run(
-        [*tmux, "has-session", "-t", main_session], capture_output=True,
+        [*tmux, "has-session", "-t", exact(main_session)], capture_output=True,
     ).returncode != 0:
         yaml_hint = f" {resolved['yaml_file']}" if resolved["yaml_file"] else ""
         print(f"optmux warp: session '{main_session}' is not running", file=sys.stderr)
@@ -996,7 +1006,7 @@ def cmd_warp(resolved, args, original_cwd=None):
         sys.exit(1)
 
     result = subprocess.run(
-        [*tmux, "list-panes", "-s", "-t", main_session,
+        [*tmux, "list-panes", "-s", "-t", exact_in(main_session),
          "-F", "#{window_id}\t#{window_index}\t#{pane_current_path}"],
         capture_output=True, text=True,
     )
@@ -1017,13 +1027,13 @@ def cmd_warp(resolved, args, original_cwd=None):
         sys.exit(1)
 
     warp_exists = subprocess.run(
-        [*tmux, "has-session", "-t", warp_name], capture_output=True,
+        [*tmux, "has-session", "-t", exact(warp_name)], capture_output=True,
     ).returncode == 0
 
     already_linked = set()
     if warp_exists:
         result = subprocess.run(
-            [*tmux, "list-panes", "-s", "-t", warp_name, "-F", "#{window_id}"],
+            [*tmux, "list-panes", "-s", "-t", exact_in(warp_name), "-F", "#{window_id}"],
             capture_output=True, text=True,
         )
         already_linked = set(result.stdout.strip().splitlines())
@@ -1045,7 +1055,7 @@ def cmd_warp(resolved, args, original_cwd=None):
 
     for win_id, win_idx in windows_to_link.items():
         subprocess.run(
-            [*tmux, "link-window", "-s", f"{main_session}:{win_idx}", "-t", warp_name],
+            [*tmux, "link-window", "-s", f"{exact_in(main_session)}{win_idx}", "-t", exact_in(warp_name)],
             check=True,
         )
 
