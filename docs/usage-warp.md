@@ -23,7 +23,7 @@ optmux [DIR | YAML] warp [WORKDIR] [NAME]
 optmux ~/myproject warp .
 ```
 
-That creates (or updates) a secondary session, named `<main-session>//<workdir-name>` unless you pass `NAME`, and attaches to it. It links in only the windows from the main session whose panes are running in `WORKDIR`.
+That creates (or updates) a secondary session, named `<main-session>//<workdir-name>` unless you pass `NAME` (any `.` or `:` in either becomes `_`, since TMUX can't target them), and attaches to it. It links in only the windows from the main session whose panes are running in `WORKDIR`.
 
 - Windows are linked, not copied, so the warp session stays in sync with the main session: the tools keep running, and what you do in either place shows in both.
 - Running it again attaches to the existing warp session, linking any windows that have appeared in that workdir since.
