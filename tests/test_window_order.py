@@ -1,7 +1,7 @@
 """Window placement and reordering from optmux-tmux.conf (real tmux, private socket):
 new windows open after the current one, N/P move a window and wrap around the ends,
 H/L move it to the first/last place, and the window menu does the same to the window
-it was opened on."""
+it was opened on. Also which of its prefix keys repeat (bind -r)."""
 
 import re
 import shutil
@@ -117,6 +117,22 @@ def test_H_and_L_move_to_the_first_and_last_place(tmux):
     assert tmux.windows() == "0:C* 1:A 2:B 3:D"
     tmux.press("L")
     assert tmux.windows() == "0:A 1:B 2:D 3:C*"
+
+
+REPEATING = {"C-n": "next-window", "C-p": "previous-window", "C-o": "select-pane -t :.+",
+             "O": "rotate-window", "M-o": "rotate-window -D"}
+ONCE = ["n", "p", "o", "H", "L", "c", "C-c"]
+
+
+def test_keys_pressed_in_a_row_repeat(tmux):
+    # tmux-sensible binds C-n/C-p without -r before this config re-binds them
+    tmux.source("bind C-n next-window\nbind C-p previous-window")
+    tmux.source("\n".join(conf_line(r"bind (-r )?\s*%s\s" % re.escape(k)) for k in [*REPEATING, "n", "p", "o"]))
+    for key, command in REPEATING.items():
+        bound = tmux("list-keys", "-T", "prefix", key).stdout.split(None, 5)
+        assert bound[1] == "-r" and " ".join(bound[5].split()) == command, (key, bound)
+    for key in ONCE:
+        assert " -r " not in tmux("list-keys", "-T", "prefix", key).stdout, key
 
 
 def window_menu_items():

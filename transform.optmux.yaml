@@ -68,6 +68,7 @@ start_directory: .
   #+tmux_config:
   #  my-settings: |
   #    set -g history-limit 100000       # tmux-sensible's 50000 is plenty for most
+  #    set -g repeat-time 800           # ms to press a repeating key again without the prefix (C-t C-n C-n ...)
   #    set -g status-position top
   #    set -g renumber-windows off      # optmux turns it on
   #    setw -g mode-keys vi
