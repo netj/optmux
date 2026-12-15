@@ -118,7 +118,7 @@ pane=$(optmux-pane --detached --print -- npm run dev)
 tmux capture-pane -p -t "$pane"
 ```
 
-`tmux` currently drops the zoom when any pane closes, so `--keep-zoom`, and `--zoom` with `--detached`, do not hold past the new pane's end.
+`tmux` drops the zoom when any pane closes. `--zoom` with `--detached` zooms the origin again from a `pane-exited` hook (on a tmux that runs the hook after fixing the layout, such as 3.8a); `--keep-zoom` does not hold past the new pane's end.
 
 ### Running a command with OPTMUX's settings
 

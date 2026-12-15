@@ -45,7 +45,7 @@
 ## Pending
 
 - Once lazygit can view a branch's diff (jesseduffield/lazygit#6183), retire C-M-g's `tmux send-keys Enter '*' Enter` trick in `optmux-defaults.yaml`.
-- `tmux` drops the zoom when a pane closes, so eXtract's C-e and `+detached` shortcuts don't keep it (expected failures in `tests/test_pane.py`).
+- `tmux` drops the zoom when a pane closes. `+detached` shortcuts get it back from a `pane-exited` hook (`optmux-pane`; it needs a tmux that fires the hook after the layout is fixed, 3.8a does), but eXtract's C-e (`--keep-zoom`) still doesn't keep it (expected failure in `tests/test_pane.py`).
 
 ## Release Checklist
 

@@ -225,6 +225,12 @@ esac || fail "$new"
 # (a lone pane counts as zoomed; tmux unzooms again when the new pane dies)
 if [[ $place =~ ^(above|below)$ && -n $detached && -n $zoom ]] && [[ $zoomed == 1 || $panes == 1 ]]; then
     t resize-pane -Z -t "$active"
+    # tmux unzooms the window again when the new pane dies: zoom the pane back then (a hook of its own,
+    # numbered by the new pane, that removes itself; a lone pane has nothing to zoom once it is alone)
+    if [[ $zoomed == 1 && $new == %* ]]; then
+        hook="pane-exited[${new#%}]"
+        t set-hook -w -t "$active" "$hook" "if -F '#{==:#{hook_pane},$new}' { if -F '#{&&:#{!=:#{window_zoomed_flag},1},#{>:#{window_panes},1}}' 'resize-pane -Z -t $active' ; set-hook -uw -t $active $hook }"
+    fi
 fi
 
 if [[ -n $typing ]]; then

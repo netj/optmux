@@ -135,7 +135,6 @@ def test_keep_zoom_hands_the_zoom_back_and_rm_cleans_up(server, tmp_path, zoomed
     assert server.zoomed() == zoomed
 
 
-@DIES_UNZOOMED
 def test_a_detached_split_keeps_the_zoom_after_it_ends(server):
     server.pane("--zoom", "--detached", "--", "sleep 0.3")
     wait_for(lambda: len(server.panes()) == 1)
@@ -143,7 +142,8 @@ def test_a_detached_split_keeps_the_zoom_after_it_ends(server):
     server.tmux("resize-pane", "-Z", "-t", server.origin)
     server.pane("--zoom", "--detached", "--", "sleep 0.3")
     wait_for(lambda: len(server.panes()) == 2)
-    assert server.zoomed()
+    wait_for(server.zoomed)
+    assert "pane-exited[" not in server.tmux("show-hooks", "-w", "-t", server.origin)  # the hook removed itself
 
 
 @pytest.mark.parametrize("remain, status, stays", [("never", 1, False), ("on-error", 0, False), ("on-error", 1, True), ("always", 0, True)])
