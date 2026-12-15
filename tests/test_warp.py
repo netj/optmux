@@ -319,3 +319,21 @@ def test_main_warp_dispatched(project_yaml_file, capsys):
             main(argv=[str(project_yaml_file), "warp"])
 
     assert "not running" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("dirname, args, expected", [
+    ("mazic.org", [], "myproject//mazic_org"),
+    ("work", ["rel-1.0:a"], "rel-1_0_a"),
+])
+def test_warp_name_has_no_target_separators(warp_env, tmp_path, dirname, args, expected):
+    workdir = tmp_path / dirname
+    workdir.mkdir()
+    panes = f"@1\t1\t{os.path.realpath(workdir)}\n"
+    mock_run, calls = _make_run_mock(panes=panes, warp_session=expected)
+    with patch("subprocess.run", side_effect=mock_run):
+        with patch("os.execvp", side_effect=_mock_execvp):
+            with pytest.raises(_ExecvpCalled):
+                cmd_warp(warp_env["resolved"], [str(workdir), *args])
+
+    new_session = next(c for c in calls if "new-session" in c)
+    assert new_session[new_session.index("-s") + 1] == expected
