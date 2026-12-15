@@ -75,5 +75,7 @@ def test_exact_targets_ignore_prefix_matches(monkeypatch):
             run("new-session", "-d", "-s", "main//api_v2")
             assert run("has-session", "-t", exact("main//api")).returncode != 0
             assert run("link-window", "-s", f"{exact_in('main')}0", "-t", exact_in("main//api")).returncode != 0
+            assert run("link-window", "-s", f"{exact_in('main')}0", "-t", exact_in("main//api_v2")).returncode == 0
+            assert run("has-session", "-t", exact("main//api")).returncode != 0
         finally:
             subprocess.run([*tmux, "kill-server"], capture_output=True)
