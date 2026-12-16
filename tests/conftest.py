@@ -1,9 +1,22 @@
+import re
 import shutil
+import subprocess
 
 import pytest
 
 HAS_TMUX = shutil.which("tmux") is not None
 skip_no_tmux = pytest.mark.skipif(not HAS_TMUX, reason="tmux not found on PATH")
+
+
+def tmux_at_least(major, minor):
+    """Whether tmux is at least major.minor (a `next-3.8` build counts as that)."""
+    if not HAS_TMUX:
+        return False
+    found = re.search(r"(\d+)\.(\d+)", subprocess.run(["tmux", "-V"], capture_output=True, text=True).stdout)
+    return bool(found) and (int(found[1]), int(found[2])) >= (major, minor)
+
+
+skip_old_tmux = pytest.mark.skipif(not tmux_at_least(3, 8), reason="needs tmux 3.8+ (pane-exited fires after the layout is fixed)")
 skip_no_fzf = pytest.mark.skipif(shutil.which("fzf") is None, reason="fzf not found on PATH")
 
 

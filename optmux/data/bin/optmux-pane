@@ -229,7 +229,12 @@ if [[ $place =~ ^(above|below)$ && -n $detached && -n $zoom ]] && [[ $zoomed == 
     # numbered by the new pane, that removes itself; a lone pane has nothing to zoom once it is alone)
     if [[ $zoomed == 1 && $new == %* ]]; then
         hook="pane-exited[${new#%}]"
-        t set-hook -w -t "$active" "$hook" "if -F '#{==:#{hook_pane},$new}' { if -F '#{&&:#{!=:#{window_zoomed_flag},1},#{>:#{window_panes},1}}' 'resize-pane -Z -t $active' ; set-hook -uw -t $active $hook }"
+        t set-hook -w -t "$active" "$hook" "if -F '#{==:#{hook_pane},$new}' { if -F '#{&&:#{!=:#{window_zoomed_flag},1},#{>:#{window_panes},1}}' 'resize-pane -Z -t $active' ; set-hook -uw -t $active $hook }" 2>/dev/null
+        # (a command quick enough to be gone already has missed the hook)
+        if ! t list-panes -t "$active" -F '#{pane_id}' 2>/dev/null | grep -qx "$new"; then
+            t set-hook -uw -t "$active" "$hook" 2>/dev/null
+            [[ $(t display-message -p -t "$active" '#{window_zoomed_flag}#{?#{>:#{window_panes},1},,x}') == 0 ]] && t resize-pane -Z -t "$active"
+        fi
     fi
 fi
 
