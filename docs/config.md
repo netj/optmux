@@ -40,15 +40,15 @@ items below.
 
 | | where it runs | when it finishes |
 |---|---|---|
-| `+detached: true` | a split pane in the current window | **drops the window's zoom** (see below) |
+| `+detached: true` | a split pane in the current window | keeps the zoom on tmux 3.8a+, drops it on older ones (see below) |
 | `+detached` + `+float_window: true` | a floating pane over the current window | disappears, layout and zoom untouched |
 | `+detached` + `+new_window: true` | a background window | nothing on screen changes |
 
 `+remain` controls what happens on exit: `on-error` (the default) closes silently on success and holds the pane open with a dismiss prompt on failure, `false` always closes, `true` always holds. Whenever a detached shortcut holds itself open it rings the bell, so tmux flags the window in the status line rather than leaving you to find it.
 
-**Known issue: a quick detached split loses your zoom.** tmux unzooms a window whenever any pane in it dies, so a detached split pane drops the origin pane's zoom the moment the command finishes. The binding does re-zoom when it opens the split, and that holds for as long as the command runs — but nothing survives to re-apply it afterwards (a `pane-exited` hook fires *before* tmux fixes the layout, so it cannot help). Long-running commands are unaffected in practice; short ones like `open -R .git` unzoom you.
+**A detached split and your zoom.** tmux unzooms a window whenever any pane in it dies, so the binding zooms the origin pane again from a `pane-exited` hook once the split's command finishes. This needs a tmux that runs the hook after fixing the layout (3.8a does); on an older one, a short command like `open -R .git` still unzooms you. For those, use `+float_window: true` instead: a floating pane sits outside the layout and leaves the zoom alone (while the window is zoomed, OPTMUX opens a background window instead, which does too). It cannot be combined with `+send_keys`.
 
-Workarounds, in order of preference:
+Workarounds for a tmux older than 3.8a, in order of preference:
 
 1. **`+float_window: true`** — a floating pane sits outside the layout, so opening and closing it never touches the zoom. Best fit for quick commands, and it works whatever state the window is in: because tmux 3.7b crashes if a float is created while the window is zoomed, the binding checks at press time and falls back to a background window in exactly that case, which leaves the zoom alone too. Floating needs tmux 3.7+ (older versions get a window); see [Troubleshooting floating panes](troubleshooting/tmux-floating-panes.md) for the details.
 2. **`+new_window: true`** — always safe, at the cost of the command living in a separate window you may be surprised to find later.

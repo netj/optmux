@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import skip_no_tmux
+from conftest import skip_no_tmux, skip_old_tmux
 from optmux import menu
 from optmux.actions import literal
 from optmux.cli import generate_shortcut_line
@@ -135,15 +135,15 @@ def test_keep_zoom_hands_the_zoom_back_and_rm_cleans_up(server, tmp_path, zoomed
     assert server.zoomed() == zoomed
 
 
-@DIES_UNZOOMED
-def test_a_detached_split_keeps_the_zoom_after_it_ends(server):
-    server.pane("--zoom", "--detached", "--", "sleep 0.3")
-    wait_for(lambda: len(server.panes()) == 1)
+@skip_old_tmux
+@pytest.mark.parametrize("command", ["sleep 0.3", "true"])
+def test_a_detached_split_keeps_the_zoom_after_it_ends(server, command):
     server.tmux("split-window", "-d", "-l", "5", "sleep 600")
     server.tmux("resize-pane", "-Z", "-t", server.origin)
-    server.pane("--zoom", "--detached", "--", "sleep 0.3")
+    server.pane("--zoom", "--detached", "--", command)
     wait_for(lambda: len(server.panes()) == 2)
-    assert server.zoomed()
+    wait_for(server.zoomed)
+    wait_for(lambda: "pane-exited[" not in server.tmux("show-hooks", "-w", "-t", server.origin))  # the hook removed itself
 
 
 @pytest.mark.parametrize("remain, status, stays", [("never", 1, False), ("on-error", 0, False), ("on-error", 1, True), ("always", 0, True)])
