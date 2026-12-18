@@ -245,6 +245,12 @@ def icon_style():
     return style if style in PATTERN_ICONS else "nerd"
 
 
+def is_slash_command(plain, start, text):
+    """A lone `/word` that is no directory (Claude Code's /loop, /restart): a command, not a path."""
+    return (re.fullmatch(r"/[A-Za-z][\w-]*", text) is not None and not os.path.exists(text)
+            and (start == 0 or plain[start - 1] in " \t`'\"("))
+
+
 def find_patterns(plain):
     """[(start, label, text)] for the well-known patterns in a line, left to right, without overlaps."""
     taken, found = [], []
@@ -260,6 +266,8 @@ def find_patterns(plain):
                 continue
             text = trim_url(m.group()) if label == "url" else m.group().rstrip(".,")
             s, e = m.start(), m.start() + len(text)
+            if label == "path" and is_slash_command(plain, s, text):
+                continue
             if text and not any(s < te and ts < e for ts, te in taken):
                 taken.append((s, e))
                 found.append((s, label, text))
