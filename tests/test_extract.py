@@ -62,6 +62,15 @@ def test_patterns_find_urls_paths_files_hashes_and_versions_without_overlaps():
     ]
 
 
+def test_claude_code_image_placeholders_are_not_prs():
+    assert [t for _, _, t in pt.find_patterns("look [Image #123] and [Image #4] [Pasted text #2 +45 lines], see #5")] == ["#5"]
+
+
+def test_slash_commands_are_not_paths():
+    assert [t for _, _, t in pt.find_patterns("/loop 5m")] == []
+    assert [t for _, _, t in pt.find_patterns("run /loop or /restart now, see /tmp and /usr/bin")] == ["/tmp", "/usr/bin"]
+
+
 def test_pattern_choices_are_labelled_and_deduplicated_at_latest_position():
     cap = "a.py b.py\nc.py a.py\n"
     assert [t for t, _ in pt.choices(cap, "spans")] == ["b.py", "c.py", "a.py"]

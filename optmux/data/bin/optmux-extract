@@ -170,7 +170,7 @@ PATTERN_SOURCES = [
     ("path", rf"(?<![\w/.~-])(?:~|\.{{1,2}})?/{PATH_CHARS}+(?:/{PATH_CHARS}+)*/?(?::\d+){{0,2}}"),  # /abs ~/home ./rel ../up
     ("path", rf"(?<![\w/.~-]){PATH_CHARS}+(?:(?:/{PATH_CHARS}+)+/?|/(?![\w/.])(?<=[^/\s][^/\s]/))(?::\d+){{0,2}}"),  # dir/with/slash, .claude/
     ("hash", r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b"),  # git hashes: hex with digits and letters
-    ("pr", r"(?<![\w&/#])#\d+\b"),  # PR/issue numbers: #234
+    ("pr", r"(?<![\w&/#])#\d+\b"),  # PR/issue numbers: #234 (not Claude Code's [Image #1]; see is_placeholder)
     ("addr", r"(?<![\w.:/-])(?:(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?::\d{1,5})?|localhost:\d{1,5})(?![\w-]|\.\d)"),  # 192.168.1.100[:8080], localhost:3000
     ("ver", r"(?<![\w.])v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?(?!\.?\d)"),  # semver (not the tail of 192.168.1.100)
     ("file", r"(?<![\w/.~-])[\w-]+(?:\.[\w-]+)*\.@EXT@(?:\.\d+)*\b(?::\d+){0,2}"),  # name.ext[:line[:col]], lib.so.6
@@ -245,6 +245,22 @@ def icon_style():
     return style if style in PATTERN_ICONS else "nerd"
 
 
+def is_placeholder(plain, start):
+    """A `#N` inside a bracketed label, like Claude Code's `[Image #1]` or `[Pasted text #2 +45 lines]`."""
+    return re.search(r"\[[A-Za-z][^\]#\[]*$", plain[:start]) is not None
+
+
+SYSTEM_DIRS = {"bin", "boot", "dev", "etc", "home", "lib", "lib64", "mnt", "opt", "proc", "root", "run", "sbin", "srv",
+               "sys", "tmp", "usr", "var", "Users", "Applications", "Library", "System", "Volumes", "private", "workspace", "app"}
+
+
+def is_slash_command(plain, start, text):
+    """A lone `/word` that is no directory (Claude Code's /loop, /restart): a command, not a path.
+    Well-known top-level directories stay paths (the pane may show another host), and so does anything that exists here."""
+    return (re.fullmatch(r"/[A-Za-z][\w-]*", text) is not None and text[1:] not in SYSTEM_DIRS and not os.path.exists(text)
+            and (start == 0 or plain[start - 1] in " \t`'\"("))
+
+
 def find_patterns(plain):
     """[(start, label, text)] for the well-known patterns in a line, left to right, without overlaps."""
     taken, found = [], []
@@ -260,6 +276,10 @@ def find_patterns(plain):
                 continue
             text = trim_url(m.group()) if label == "url" else m.group().rstrip(".,")
             s, e = m.start(), m.start() + len(text)
+            if label == "pr" and is_placeholder(plain, s):
+                continue
+            if label == "path" and is_slash_command(plain, s, text):
+                continue
             if text and not any(s < te and ts < e for ts, te in taken):
                 taken.append((s, e))
                 found.append((s, label, text))
