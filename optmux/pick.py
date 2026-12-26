@@ -97,7 +97,7 @@ def forget_project(target):
     save_registry([p for p in load_registry() if p.target != target])
 
 
-def confirm(question):
+def confirm(question, hint="[y/N]"):
     """Ask y/N on the terminal, one keystroke; anything but y (Enter, Esc, C-c, C-d, an arrow) is no."""
     try:
         fd = os.open("/dev/tty", os.O_RDWR)
@@ -114,7 +114,7 @@ def confirm(question):
             termios.tcsetattr(fd, termios.TCSANOW, mode)
         except (ImportError, OSError):
             saved = None
-        os.write(fd, f"{question} [y/N] ".encode())
+        os.write(fd, f"{question} {hint} ".encode())
         try:
             answer = os.read(fd, 1)
             if saved is not None:
@@ -221,6 +221,23 @@ def short_hostname():
         return name.split(".")[0] or "localhost"
 
 
+def pause(message):
+    """Wait for a key, so what the failed launch printed can be read; False if there's no terminal."""
+    try:
+        with open("/dev/tty"):
+            pass
+    except OSError:
+        return False
+    confirm(message, hint="press any key")
+    return True
+
+
+def inside(sock):
+    """Whether we're running in a pane of the TMUX server on this socket."""
+    outer = os.environ.get("TMUX")
+    return bool(outer) and os.path.realpath(outer.split(",")[0]) == os.path.realpath(sock)
+
+
 def choose_with_fzf(projects, title="optmux pick", host=None):
     """Run fzf over the projects (already filtered by the query); returns the chosen target, or None when cancelled."""
     preview = (
@@ -258,20 +275,20 @@ USAGE = """\
 usage: optmux pick [--list] [--live] [-1] [--title TITLE] [--title-without-hostname] [QUERY]
 
   Choose a project optmux has been started in, and attach to (or start) its TMUX session.
-  Returns when you detach or exit, so it can be run in a loop.
+  Comes back to the picker when you detach or exit, until you quit it.
   ● has a running session, ○ doesn't. Inside the picker:
   Enter attaches or starts, C-x stops the session (or forgets the project once stopped)
   after a y/N, Esc or C-d quits.
 
   --list      print projects as TSV (state, kind, target, session, socket) and exit
   --live      only projects with a running session
-  -1          if exactly one project matches QUERY, pick it without asking
+  -1          if exactly one project matches QUERY, pick it without asking (the first time)
   --title T   name the picker (its prompt) after the caller, e.g. auto-optmux;
               the machine's short hostname follows it (auto-optmux@myhost>)
   --title-without-hostname
               leave the hostname out of the prompt (auto-optmux>)
 
-exit status: 0 after attach/detach, 130 cancelled, 1 nothing to pick
+exit status: 130 quit the picker, 1 nothing to pick, 0 nothing left to pick after detaching
 """
 
 
@@ -319,14 +336,16 @@ def run(argv):
         stop_or_forget(stop_or_forget_target)
         return 0
 
-    projects = pickable()
-    if live_only:
-        projects = [p for p in projects if p.live]
     needle = " ".join(query).lower()
-    if needle:
-        words = needle.split()
-        projects = [p for p in projects if all(w in f"{p.label} {p.target}".lower() for w in words)]
 
+    def matching():
+        projects = pickable()
+        if live_only:
+            projects = [p for p in projects if p.live]
+        words = needle.split()
+        return [p for p in projects if all(w in f"{p.label} {p.target}".lower() for w in words)]
+
+    projects = matching()
     if rows:
         print("\n".join(fzf_rows(projects)))
         return 0
@@ -338,17 +357,26 @@ def run(argv):
         return EXIT_NOTHING
 
     host = short_hostname() if with_hostname else None
-    if select is not None:
-        target = projects[select - 1].target
-    elif auto_single and len(projects) == 1:
-        target = projects[0].target
-    elif shutil.which("fzf") and sys.stdin.isatty():
-        target = choose_with_fzf(projects, title or "optmux pick", host)
-    else:
-        target = choose_with_menu(projects, title or "optmux pick", host)
-    if target is None:
-        return EXIT_CANCELLED
+    while True:
+        if select is not None:
+            target = projects[select - 1].target
+        elif auto_single and len(projects) == 1:
+            target = projects[0].target
+        elif shutil.which("fzf") and sys.stdin.isatty():
+            target = choose_with_fzf(projects, title or "optmux pick", host)
+        else:
+            target = choose_with_menu(projects, title or "optmux pick", host)
+        if target is None:
+            return EXIT_CANCELLED
 
-    chosen = next(p for p in projects if p.target == target)
-    subprocess.run(launch_command(chosen))  # a child, so we return after detach
-    return 0
+        chosen = next(p for p in projects if p.target == target)
+        status = subprocess.run(launch_command(chosen)).returncode  # a child, so we return after detach
+        # once is enough for --select, and after switching the client of the server we're in (nothing to come back from)
+        if select is not None or inside(chosen.sock):
+            return 0
+        if status != 0 and not pause(f"optmux pick: {chosen.session} exited with status {status};"):
+            return status
+        auto_single = False  # (or detaching would attach right back)
+        projects = matching()
+        if not projects:
+            return 0

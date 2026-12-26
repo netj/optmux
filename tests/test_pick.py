@@ -197,6 +197,42 @@ def test_select_launches_start_as_child(tmp_path):
     assert argv[-2:] == [str(a), "start"]
 
 
+def _pick_repeatedly(tmp_path, argv, choices, status=0):
+    """Run the picker with these answers in turn; returns (exit status, launches, picker calls, pauses)."""
+    a = make_dir(tmp_path, "a")
+    pick.record_project("dir", a, "a", "/nope")
+    answers = [str(a) if c else None for c in choices]
+    with patch.object(pick.shutil, "which", return_value="/usr/bin/fzf"), \
+         patch.object(pick.sys.stdin, "isatty", return_value=True, create=True), \
+         patch.object(pick, "choose_with_fzf", side_effect=answers) as fzf, \
+         patch.object(pick, "probe", side_effect=lambda p: p), \
+         patch.object(pick, "pause", return_value=True) as pause, \
+         patch.object(pick.subprocess, "run", return_value=subprocess.CompletedProcess([], status)) as run:
+        rc = pick.run(argv)
+    launches = sum(c.args[0][-1] == "start" for c in run.call_args_list)
+    return rc, launches, fzf.call_count, pause.call_count
+
+
+def test_picker_comes_back_after_each_detach_until_cancelled(tmp_path, monkeypatch):
+    monkeypatch.delenv("TMUX", raising=False)
+    assert _pick_repeatedly(tmp_path, [], [True, True, False]) == (pick.EXIT_CANCELLED, 2, 3, 0)
+
+
+def test_single_match_is_auto_picked_only_the_first_time(tmp_path, monkeypatch):
+    monkeypatch.delenv("TMUX", raising=False)
+    assert _pick_repeatedly(tmp_path, ["-1"], [False]) == (pick.EXIT_CANCELLED, 1, 1, 0)
+
+
+def test_failed_launch_waits_for_a_key_before_the_picker_covers_it(tmp_path, monkeypatch):
+    monkeypatch.delenv("TMUX", raising=False)
+    assert _pick_repeatedly(tmp_path, [], [True, False], status=1) == (pick.EXIT_CANCELLED, 1, 2, 1)
+
+
+def test_picker_does_not_come_back_after_switching_the_current_server(tmp_path, monkeypatch):
+    monkeypatch.setenv("TMUX", "/nope,1,0")
+    assert _pick_repeatedly(tmp_path, [], [True]) == (0, 1, 1, 0)
+
+
 def test_main_dispatches_pick_without_resolving(tmp_path, capsys):
     with patch.object(cli, "resolve_paths") as resolve, pytest.raises(SystemExit) as e:
         cli.main(["pick", "--list"])
