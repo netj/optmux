@@ -13,7 +13,7 @@ OPTMUX remembers each project it was started in (`${XDG_STATE_HOME:-~/.local/sta
 - `Esc` or `C-d` quits
 - `QUERY` pre-filters; `-1` picks without asking (the first time) when exactly one project matches; `--live` hides projects that aren't running; `--list` prints TSV (`state kind target session socket`) for scripts
 
-When you detach or exit the session, the picker comes back, so you can go straight to the next project; `Esc` or `C-d` is how you leave. (If attaching ended in an error, it waits for a key first so you can read it.) Exit status is 130 when you quit the picker, 1 if there was nothing to pick, and 0 if nothing is left to pick after detaching (say, the last `--live` session stopped).
+When you detach or exit the session, the picker comes back, so you can go straight to the next project; `Esc` or `C-d` is how you leave. (If attaching ended in an error, it waits for a key first so you can read it.) Exit status is 130 when you quit the picker, 1 if there was nothing to pick (or attaching failed with no terminal to say so on), and 0 if nothing is left to pick after detaching (say, the last `--live` session stopped).
 
 ## Sessions that survive restarts
 

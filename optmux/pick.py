@@ -238,19 +238,21 @@ def inside(sock):
     return bool(outer) and os.path.realpath(outer.split(",")[0]) == os.path.realpath(sock)
 
 
-def choose_with_fzf(projects, title="optmux pick", host=None):
+def choose_with_fzf(projects, title="optmux pick", host=None, filters=()):
     """Run fzf over the projects (already filtered by the query); returns the chosen target, or None when cancelled."""
     preview = (
         f"tmux -S {{2}} list-windows -t '='{{3}}: -F {shlex.quote(LIST_WINDOWS_FORMAT)} 2>/dev/null"
         " || echo '(not running)'"
     )
+    # the same filters as the list it replaces; last in the bind, as `reload:` takes the rest of it (`)` and all)
+    reload = " ".join([self_command("pick", "--rows"), *map(shlex.quote, filters)])
     cmd = [
         "fzf", "--delimiter", "\t", "--with-nth", "4", "--no-sort", "--ansi",
         "--prompt", f"{title}@{host}> " if host else f"{title}> ",
         "--header", "choose an optmux project to launch\nEnter: attach/start   C-x: stop/forget   Esc/C-d: quit",
         "--preview", preview, "--preview-window", "right,40%",
         "--bind", "ctrl-d:abort",  # (like Esc: C-d hangs up, never forgets)
-        "--bind", f"ctrl-x:execute({self_command('pick', '--stop-or-forget', '{1}')})+reload({self_command('pick', '--rows')})",
+        "--bind", f"ctrl-x:execute({self_command('pick', '--stop-or-forget', '{1}')})+reload:{reload}",
     ]
     result = subprocess.run(cmd, input="\n".join(fzf_rows(projects)) + "\n", stdout=subprocess.PIPE, text=True)
     if result.returncode != 0 or not result.stdout.strip():
@@ -288,7 +290,8 @@ usage: optmux pick [--list] [--live] [-1] [--title TITLE] [--title-without-hostn
   --title-without-hostname
               leave the hostname out of the prompt (auto-optmux>)
 
-exit status: 130 quit the picker, 1 nothing to pick, 0 nothing left to pick after detaching
+exit status: 130 quit the picker, 1 nothing to pick (or a failed launch with no terminal),
+0 nothing left to pick after detaching
 """
 
 
@@ -357,13 +360,14 @@ def run(argv):
         return EXIT_NOTHING
 
     host = short_hostname() if with_hostname else None
+    filters = (["--live"] if live_only else []) + query
     while True:
         if select is not None:
             target = projects[select - 1].target
         elif auto_single and len(projects) == 1:
             target = projects[0].target
         elif shutil.which("fzf") and sys.stdin.isatty():
-            target = choose_with_fzf(projects, title or "optmux pick", host)
+            target = choose_with_fzf(projects, title or "optmux pick", host, filters=filters)
         else:
             target = choose_with_menu(projects, title or "optmux pick", host)
         if target is None:
@@ -375,7 +379,11 @@ def run(argv):
         if select is not None or inside(chosen.sock):
             return 0
         if status != 0 and not pause(f"optmux pick: {chosen.session} exited with status {status};"):
-            return status
+            return EXIT_NOTHING
+        try:
+            os.getcwd()
+        except FileNotFoundError:  # removed while attached (a worktree, say): nothing could be launched from it
+            os.chdir(Path.home())
         auto_single = False  # (or detaching would attach right back)
         projects = matching()
         if not projects:

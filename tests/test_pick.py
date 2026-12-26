@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 from unittest.mock import patch
@@ -231,6 +232,50 @@ def test_failed_launch_waits_for_a_key_before_the_picker_covers_it(tmp_path, mon
 def test_picker_does_not_come_back_after_switching_the_current_server(tmp_path, monkeypatch):
     monkeypatch.setenv("TMUX", "/nope,1,0")
     assert _pick_repeatedly(tmp_path, [], [True]) == (0, 1, 1, 0)
+
+
+def test_launch_after_the_current_directory_is_removed(tmp_path, monkeypatch):
+    monkeypatch.delenv("TMUX", raising=False)
+    home, gone = make_dir(tmp_path, "home"), make_dir(tmp_path, "gone")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.chdir(gone)
+    pick.record_project("dir", make_dir(tmp_path, "a"), "a", "/nope")
+    cwds = []
+
+    def launch(argv, **_):
+        cwds.append(os.getcwd())  # raises if the loop left us in a removed directory
+        if gone.exists():
+            gone.rmdir()
+        return subprocess.CompletedProcess(argv, 0)
+
+    with patch.object(pick.shutil, "which", return_value="/usr/bin/fzf"), \
+         patch.object(pick.sys.stdin, "isatty", return_value=True, create=True), \
+         patch.object(pick, "choose_with_fzf", side_effect=[str(tmp_path / "a")] * 2 + [None]), \
+         patch.object(pick, "probe", side_effect=lambda p: p), \
+         patch.object(pick.subprocess, "run", side_effect=launch):
+        assert pick.run([]) == pick.EXIT_CANCELLED
+    assert cwds == [str(gone), str(home)]
+
+
+def test_ctrl_x_reload_keeps_the_filters(tmp_path):
+    pick.record_project("dir", make_dir(tmp_path, "a"), "a", "/nope")
+    with patch.object(pick.subprocess, "run") as run:
+        run.return_value = subprocess.CompletedProcess([], 130, stdout="")
+        pick.choose_with_fzf(pick.pickable(), filters=["--live", "my (app)"])
+    [ctrl_x] = [b for b in run.call_args[0][0] if b.startswith("ctrl-x:")]
+    assert ctrl_x.split("+reload:")[1].endswith("--rows --live 'my (app)'")
+
+
+def test_failed_launch_with_no_terminal_gives_up(tmp_path, monkeypatch):
+    monkeypatch.delenv("TMUX", raising=False)
+    a = make_dir(tmp_path, "a")
+    pick.record_project("dir", a, "a", "/nope")
+    with patch.object(pick, "probe", side_effect=lambda p: p), \
+         patch.object(pick, "choose_with_menu", return_value=str(a)), \
+         patch.object(pick, "pause", return_value=False), \
+         patch.object(pick.shutil, "which", return_value=None), \
+         patch.object(pick.subprocess, "run", return_value=subprocess.CompletedProcess([], -9)):
+        assert pick.run([]) == pick.EXIT_NOTHING
 
 
 def test_main_dispatches_pick_without_resolving(tmp_path, capsys):
