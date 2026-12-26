@@ -1084,7 +1084,7 @@ usage: optmux [DIR | YAML] [start | stop | warp [WORKDIR] [NAME] | tmux ARGS... 
   optmux [DIR | YAML] env CMD...      run CMD with optmux's environment (delta as git's
                                       pager, less links, ...), e.g. `optmux env git log -p`
   optmux pick [QUERY]                 choose among projects you've started optmux in, then
-                                      attach (or start); returns after you detach
+                                      attach (or start); back to the list after detach
   optmux -v | --version | version     print the optmux version
   optmux -h | --help | help           print this help
 """
