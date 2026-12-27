@@ -351,6 +351,10 @@
         to type or copy (C-M-x switches, C-y copies, C-f/C-g find or grep it in the project)
     C-t h/j/k/l:
       +tip: navigate panes
+    C-t !:
+      +tip: break pane out into the next window
+    C-t M-j/M-m:
+      +tip: join this pane / merge this window into the previous window
     C-t t:
       +tip: send prefix to nested TMUX
     C-t T:
@@ -361,6 +365,13 @@
       - +key: w
         +title: New Window (C-t c)
         +new_window: true
+      - +key: "!"
+        +title: "#{?#{>:#{window_panes},1},,-}Break Into Window (C-t !)"
+        +tmux: break-pane -a
+      - +key: J  # (not j: menus move down with it)
+        +title: "#{?#{>:#{session_windows},1},,-}Join Previous Window (C-t M-j)"
+        +tmux: |
+          run-shell '"$OPTMUX_DIR/bin/optmux-join" pane #{pane_id}'
       - separator
       - +key: f
         +title: Find (C-M-f)
@@ -407,4 +418,8 @@
         +title: Move To Last
         +tmux: |
           select-window -t "#{window_id}" ; move-window -a -t ':$'
+      - +key: M
+        +title: "#{?#{>:#{session_windows},1},,-}Merge Into Previous (C-t M-m)"
+        +tmux: |
+          run-shell '"$OPTMUX_DIR/bin/optmux-join" window #{pane_id}'
       - "*"

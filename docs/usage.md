@@ -8,6 +8,8 @@ Start with `optmux .` in a project and press **`C-M-h`** for the tips. Keys come
 - **[Pick](usage-pick.md)** among projects: `optmux pick` attaches to any project you've run, and tmux-resurrect brings sessions back after a restart.
 - **[Warp](usage-warp.md)** to one workdir: `optmux warp` shows just the windows of a single worktree, and shares them with another terminal or an IDE.
 
+To rearrange what's running: `C-t !` breaks a pane out into a window right after this one, `C-t M-j` joins it into the previous window, and `C-t M-m` merges the whole window into the previous one. What moves becomes a column when the window is wide enough, else a row. The right-click menus have all three.
+
 OPTMUX does the setup behind these for you: each launch compiles your YAML (and `~/.optmux.yaml`) into a generated, git-ignored `.optmux.d/` directory, installs the plugins, and starts the project's own tmux server. You change the YAML, never that directory; see [What OPTMUX generates](config.md#what-optmux-generates) if you're curious. To change the shortcuts, plugins, or tool settings, see [OPTMUX YAML config](config.md).
 
 ## First run
