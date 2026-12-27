@@ -368,7 +368,7 @@
       - +key: "!"
         +title: "#{?#{>:#{window_panes},1},,-}Break Into Window (C-t !)"
         +tmux: break-pane -a
-      - +key: j
+      - +key: J  # (not j: menus move down with it)
         +title: "#{?#{>:#{session_windows},1},,-}Join Previous Window (C-t M-j)"
         +tmux: |
           run-shell '"$OPTMUX_DIR/bin/optmux-join" pane #{pane_id}'

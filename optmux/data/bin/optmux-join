@@ -4,6 +4,7 @@
 # The first window's previous one is the last, as with `previous-window`. What moves goes beside what is
 # there, as a column of its own when the window is wide enough for two (OPTMUX_JOIN_MIN_WIDTH, default
 # 161 columns) and as a row below otherwise, so the panes already there keep their arrangement.
+# A floating pane in a merged window comes along as an ordinary one.
 # It says in the status line why it couldn't, and exits 0 (tmux's run-shell would take over the pane).
 set -uo pipefail
 what=${1:-} pane=${2:-${TMUX_PANE:-}}
@@ -18,7 +19,8 @@ prev=$(tmux list-windows -t "$pane" -F '#{window_id}' |
 [[ -n $prev ]] || prev=$(tmux list-windows -t "$pane" -F '#{window_id}' | tail -n 1)
 [[ $prev != "$window" ]] || say "there is no other window to join"
 
-width=$(tmux display-message -p -t "$prev" '#{window_width}')
+# (the window being looked at: the other one keeps the size it last had until it is viewed again)
+width=$(tmux display-message -p -t "$window" '#{window_width}')
 if ((width >= ${OPTMUX_JOIN_MIN_WIDTH:-161})); then beside=-h within=-v; else beside=-v within=-h; fi
 
 # join SOURCE TARGET FLAGS...: evens the window out and tries once more when the target is too small
@@ -30,18 +32,31 @@ join() {
     error=$(tmux join-pane -d "$@" -s "$source" -t "$target" 2>&1) || say "$error"
 }
 
+# share the space the PANES take together equally among them. (Not select-layout -E: when they are even
+# already, it moves on to even out the whole window.)
+even() {
+    local axis=-y dim=pane_height total=0 p i=0
+    [[ $within == -h ]] && axis=-x dim=pane_width
+    for p; do total=$((total + $(tmux display-message -p -t "$p" "#{$dim}"))); done
+    for p; do
+        ((++i < $#)) && tmux resize-pane -t "$p" "$axis" $((total / $# + (i <= total % $#)))
+    done
+}
+
 active=$pane
 if [[ $what == pane ]]; then
     join "$pane" "$prev" -f "$beside"
 else
     active=$(tmux display-message -p -t "$window" '#{pane_id}')
     last=
+    moved=()
     for moving in $(tmux list-panes -t "$window" -F '#{pane_id}'); do
         if [[ -z $last ]]; then join "$moving" "$prev" -f "$beside"
         else join "$moving" "$last" "$within"
         fi
+        moved+=("$moving")
+        even "${moved[@]}" # after each one, so the next has room
         last=$moving
     done
-    tmux select-layout -E -t "$last" # share the space evenly among the panes that came together
 fi
 tmux select-window -t "$prev" \; select-pane -t "$active"

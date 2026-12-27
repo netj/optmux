@@ -99,3 +99,43 @@ def test_merges_even_when_panes_get_small(server):
         tmux("select-layout", "-t", a, "tiled")
     join("window", a)
     assert {l.split()[0] for l in panes(tmux)} == {"1"} and len(panes(tmux)) == 5
+
+
+def size(tmux, pane):
+    return tuple(map(int, tmux("display-message", "-p", "-t", pane, "#{pane_width} #{pane_height}").split()))
+
+
+def test_merging_one_pane_leaves_the_columns_there_as_they_were(server):
+    tmux, join = server
+    window = start(tmux)
+    first = panes(tmux)[0].split()[1]
+    narrow = tmux("split-window", "-h", "-l", "49", "-t", first, "-P", "-F", "#{pane_id}", "sleep 60")
+    second = window()
+    before = size(tmux, narrow)[0] / size(tmux, first)[0]
+    join("window", second)
+    assert size(tmux, narrow)[0] / size(tmux, first)[0] == pytest.approx(before, rel=0.1)
+
+
+def test_merging_many_panes_on_a_small_terminal_keeps_the_rows_there(server):
+    tmux, join = server
+    window = start(tmux, width=80, height=24)
+    tall = panes(tmux)[0].split()[1]
+    short = tmux("split-window", "-l", "4", "-t", tall, "-P", "-F", "#{pane_id}", "sleep 60")
+    a = window()
+    for _ in range(4):
+        tmux("split-window", "-t", a, "sleep 60")
+        tmux("select-layout", "-t", a, "tiled")
+    join("window", a)
+    assert len(panes(tmux)) == 7
+    assert size(tmux, tall)[0] == size(tmux, short)[0] == 80  # not re-tiled
+    widths = [size(tmux, p)[0] for p in (l.split()[1] for l in panes(tmux)) if p not in (tall, short)]
+    assert max(widths) - min(widths) <= 1
+
+
+def test_the_size_that_counts_is_the_window_looked_at(server):
+    tmux, join = server
+    window = start(tmux, width=200)
+    second = window()
+    tmux("resize-window", "-t", second, "-x", "90", "-y", "50")
+    join("pane", second)
+    assert tmux("display-message", "-p", "-t", second, "#{pane_left}") == "0"
